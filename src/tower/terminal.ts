@@ -13,7 +13,13 @@ const ivory = '#d8d7d3',
 
 // Composite facade based on the OSM wall segments, with continuous floor slabs
 // and individually spaced mullions on the airside gallery and finger piers.
-export function terminal(scene: T.Scene, data: Airport, game: Tower, evening: boolean) {
+export function terminal(
+  scene: T.Scene,
+  data: Airport,
+  game: Tower,
+  evening: boolean,
+  local = false,
+) {
   const structure = new Instances(),
     detail = new Instances(),
     glass = new Instances(),
@@ -84,7 +90,6 @@ export function terminal(scene: T.Scene, data: Airport, game: Tower, evening: bo
       }
     }
   }
-  data.terminal.forEach((p, i) => wall(p, i === 0 ? 16.35 : i === 1 ? 12 : 11.3, i === 0));
   const acUnit = (x: number, h: number, z: number, w: number, d: number): void => {
     structure.box(x, h + 0.22, z, w + 0.5, 0.44, d + 0.5, dark);
     detail.box(x, h + 1, z, w, 1.5, d, fascia);
@@ -93,42 +98,46 @@ export function terminal(scene: T.Scene, data: Airport, game: Tower, evening: bo
       round.box(x + k, h + 1.85, z, 1.02, 0.1, 1.02, ink);
   };
 
-  // Airside observation terrace, restaurant level and parapet behind the main hall.
-  wall(frame(2138, 759, 140, 55, 25.2), 25.2, false);
-  for (const x of [2001, 2274]) {
-    structure.box(x, 19.6, 758, 117, 6.35, 48, ivory);
-    glass.box(x, 19.53, 733, 116, 4, 2.35, pane);
-    detail.box(x, 22.7, 758, 120, 0.48, 51, '#d5d6d5');
-    for (let j = 0; j < 37; j++)
-      detail.box(x - 56 + j * 3.1, 19.35, 731.73, 0.22, 4.4, 0.43, steel);
-    for (const z of [748, 771])
-      for (let j = 0; j < 6; j++) acUnit(x - 46 + 18.4 * j, 22.96, z, 12, 4);
-  }
-  for (let j = 0; j < 57; j++) {
-    const x = 1955 + j * 6.5;
-    structure.box(x, 17.5, 717, 0.31, 2.5, 0.31, dark);
-    detail.box(x, 17.98, 710, 0.15, 3.18, 0.15, steel);
-    if (j % 2 === 0) {
-      detail.box(x, 16.99, 721, 8, 1.1, 2, '#706455');
-      round.box(x - 2.3, 17.89, 721, 2, 1, 2, '#526440');
-      round.box(x + 0.5, 17.83, 721, 3.1, 0.85, 2.1, '#62764a');
+  if (!local) {
+    data.terminal.forEach((p, i) => wall(p, i === 0 ? 16.35 : i === 1 ? 12 : 11.3, i === 0));
+    // Airside observation terrace, restaurant level and parapet behind the main hall.
+    wall(frame(2138, 759, 140, 55, 25.2), 25.2, false);
+    for (const x of [2001, 2274]) {
+      structure.box(x, 19.6, 758, 117, 6.35, 48, ivory);
+      glass.box(x, 19.53, 733, 116, 4, 2.35, pane);
+      detail.box(x, 22.7, 758, 120, 0.48, 51, '#d5d6d5');
+      for (let j = 0; j < 37; j++)
+        detail.box(x - 56 + j * 3.1, 19.35, 731.73, 0.22, 4.4, 0.43, steel);
+      for (const z of [748, 771])
+        for (let j = 0; j < 6; j++) acUnit(x - 46 + 18.4 * j, 22.96, z, 12, 4);
+    }
+    for (let j = 0; j < 57; j++) {
+      const x = 1955 + j * 6.5;
+      structure.box(x, 17.5, 717, 0.31, 2.5, 0.31, dark);
+      detail.box(x, 17.98, 710, 0.15, 3.18, 0.15, steel);
+      if (j % 2 === 0) {
+        detail.box(x, 16.99, 721, 8, 1.1, 2, '#706455');
+        round.box(x - 2.3, 17.89, 721, 2, 1, 2, '#526440');
+        round.box(x + 0.5, 17.83, 721, 3.1, 0.85, 2.1, '#62764a');
+      }
+    }
+    structure.box(2139, 20.15, 719, 369, 0.53, 7.2, '#aca094');
+    detail.box(2139, 19.6, 710, 368, 0.07, 0.23, '#a4a9ac');
+    for (let j = 0; j < 11; j++) acUnit(2078 + j * 11.6, 25.2, 775, 8.4, 3.5);
+    signs.text(
+      'OSAKA INTERNATIONAL AIRPORT',
+      [2138, 22.6, 730.75],
+      [-113, 0, 0],
+      [0, 5.9, 0],
+      '#fdfefa',
+      '#263446',
+    );
+    for (const x of [2020, 2256]) {
+      for (let j = 0; j < 4; j++) acUnit(x, 11.32, 628 + j * 17, 11, 6);
+      detail.box(x, 11.64, 661, 1.2, 0.85, 94, dark);
     }
   }
-  structure.box(2139, 20.15, 719, 369, 0.53, 7.2, '#aca094');
-  detail.box(2139, 19.6, 710, 368, 0.07, 0.23, '#a4a9ac');
-  for (let j = 0; j < 11; j++) acUnit(2078 + j * 11.6, 25.2, 775, 8.4, 3.5);
-  signs.text(
-    'OSAKA INTERNATIONAL AIRPORT',
-    [2138, 22.6, 730.75],
-    [-113, 0, 0],
-    [0, 5.9, 0],
-    '#fdfefa',
-    '#263446',
-  );
-  for (const x of [2020, 2256]) {
-    for (let j = 0; j < 4; j++) acUnit(x, 11.32, 628 + j * 17, 11, 6);
-    detail.box(x, 11.64, 661, 1.2, 0.85, 94, dark);
-  }
+
   const movingBridges = jetways(scene, game);
   for (const [i, p] of data.bridge.entries()) {
     // Leave a safe gap at the aircraft door. Rotundas, telescoping trunks, chassis and cab.
@@ -198,64 +207,66 @@ export function terminal(scene: T.Scene, data: Airport, game: Tower, evening: bo
     }
   }
 
-  // The equipment storey under the cab has a straight, gridded facade at Itami.
-  const [tx, tz] = tower;
-  structure.box(tx, 23, tz, 12.5, 46.3, 14.2, ivory);
-  for (const dx of [-4, 0, 4]) detail.box(tx + dx, 23, tz - 7.13, 0.066, 46, 0.1, steel);
-  structure.box(tx, 50.55, tz, 16.08, 14.55, 16.08, '#687079');
-  for (let i = 0; i <= 8; i++) {
-    for (const f of [-1, 1]) {
-      detail.box(tx - 8 + i * 2, 50.65, tz + f * 8.1, 0.12, 14.57, 0.12, '#abaeaf');
-      detail.box(tx + f * 8.1, 50.65, tz - 8 + i * 2, 0.12, 14.57, 0.12, '#aaaeb1');
+  if (!local) {
+    // The equipment storey under the cab has a straight, gridded facade at Itami.
+    const [tx, tz] = tower;
+    structure.box(tx, 23, tz, 12.5, 46.3, 14.2, ivory);
+    for (const dx of [-4, 0, 4]) detail.box(tx + dx, 23, tz - 7.13, 0.066, 46, 0.1, steel);
+    structure.box(tx, 50.55, tz, 16.08, 14.55, 16.08, '#687079');
+    for (let i = 0; i <= 8; i++) {
+      for (const f of [-1, 1]) {
+        detail.box(tx - 8 + i * 2, 50.65, tz + f * 8.1, 0.12, 14.57, 0.12, '#abaeaf');
+        detail.box(tx + f * 8.1, 50.65, tz - 8 + i * 2, 0.12, 14.57, 0.12, '#aaaeb1');
+      }
+      detail.box(tx, 43.4 + i * 1.8, tz, 16.35, 0.16, 16.35, steel);
     }
-    detail.box(tx, 43.4 + i * 1.8, tz, 16.35, 0.16, 16.35, steel);
+    structure.box(tx, 58.1, tz, 16.95, 0.76, 16.95, dark);
+    structure.box(tx, 59.52, tz, 13, 2.38, 13, ivory);
+    structure.box(tx, 60.7, tz, 15.61, 0.35, 15.6, ink);
+    const cabin = (y: number, r1: number, r2: number, h: number, color: string): void => {
+      const m = new T.Mesh(
+        new T.CylinderGeometry(r1, r2, h, 8),
+        new T.MeshStandardMaterial({ color, roughness: 0.23, metalness: 0.3 }),
+      );
+      m.position.set(tx, y, tz);
+      m.rotation.y = Math.PI / 8;
+      m.castShadow = true;
+      scene.add(m);
+    };
+    cabin(63.36, 9.18, 7.32, 5.13, '#172c39');
+    cabin(66.2, 9.35, 9.5, 0.64, '#30373f');
+    cabin(66.84, 6, 8.7, 0.69, steel);
+    for (let j = 0; j < 8; j++) {
+      const a = (j + 0.5) * Math.PI * 0.25,
+        dx = Math.cos(a),
+        dz = Math.sin(a);
+      const post = new T.Mesh(
+        new T.CylinderGeometry(0.094, 0.094, 5.6, 6),
+        new T.MeshStandardMaterial({ color: dark }),
+      );
+      post.position.set(tx + 8.3 * dx, 63.3, tz + 8.3 * dz);
+      post.quaternion.setFromUnitVectors(
+        new T.Vector3(0, 1, 0),
+        new T.Vector3(1.75 * dx, 5, 1.75 * dz).normalize(),
+      );
+      scene.add(post);
+      if (j % 2 === 0) round.box(tx + 3 * dx, 68.99, tz + 3 * dz, 0.1, 5.3, 0.1, '#aeadad');
+    }
+    lights.box(tx, 68, tz, 0.5, 0.54, 0.5, '#fa4119');
+    // South operations block and glazed link to the control tower.
+    structure.box(1837.1, 16.6, 772.2, 69.7, 33.4, 32.8, ivory);
+    structure.box(1835, 34.8, 772.2, 66, 4.17, 27, ivory);
+    glass.box(1837.1, 30.75, 772.2, 70.13, 5.37, 33.2, '#485c68');
+    for (let j = 0; j < 6; j++) {
+      glass.box(1837.1, 3.38 + j * 4.39, 772.2, 70.02, 2.39, 33.12, '#556771');
+    }
+    for (let j = 0; j <= 20; j++)
+      structure.box(1802.3 + j * 3.48, 14, 772.2, 0.57, 28.3, 33.51, ivory);
+    glass.box(1798, 21.5, 773, 12, 4.67, 6, ink);
+    for (let j = 0; j < 6; j++) acUnit(1809 + j * 10.2, 36.87, 773, 7, 4);
+    structure.box(1846, 39.4, 778, 9.6, 6.24, 11, ivory);
+    round.box(1846, 43.3, 778, 4.5, 2.3, 4.5, fascia);
   }
-  structure.box(tx, 58.1, tz, 16.95, 0.76, 16.95, dark);
-  structure.box(tx, 59.52, tz, 13, 2.38, 13, ivory);
-  structure.box(tx, 60.7, tz, 15.61, 0.35, 15.6, ink);
-  const cabin = (y: number, r1: number, r2: number, h: number, color: string): void => {
-    const m = new T.Mesh(
-      new T.CylinderGeometry(r1, r2, h, 8),
-      new T.MeshStandardMaterial({ color, roughness: 0.23, metalness: 0.3 }),
-    );
-    m.position.set(tx, y, tz);
-    m.rotation.y = Math.PI / 8;
-    m.castShadow = true;
-    scene.add(m);
-  };
-  cabin(63.36, 9.18, 7.32, 5.13, '#172c39');
-  cabin(66.2, 9.35, 9.5, 0.64, '#30373f');
-  cabin(66.84, 6, 8.7, 0.69, steel);
-  for (let j = 0; j < 8; j++) {
-    const a = (j + 0.5) * Math.PI * 0.25,
-      dx = Math.cos(a),
-      dz = Math.sin(a);
-    const post = new T.Mesh(
-      new T.CylinderGeometry(0.094, 0.094, 5.6, 6),
-      new T.MeshStandardMaterial({ color: dark }),
-    );
-    post.position.set(tx + 8.3 * dx, 63.3, tz + 8.3 * dz);
-    post.quaternion.setFromUnitVectors(
-      new T.Vector3(0, 1, 0),
-      new T.Vector3(1.75 * dx, 5, 1.75 * dz).normalize(),
-    );
-    scene.add(post);
-    if (j % 2 === 0) round.box(tx + 3 * dx, 68.99, tz + 3 * dz, 0.1, 5.3, 0.1, '#aeadad');
-  }
-  lights.box(tx, 68, tz, 0.5, 0.54, 0.5, '#fa4119');
-  // South operations block and glazed link to the control tower.
-  structure.box(1837.1, 16.6, 772.2, 69.7, 33.4, 32.8, ivory);
-  structure.box(1835, 34.8, 772.2, 66, 4.17, 27, ivory);
-  glass.box(1837.1, 30.75, 772.2, 70.13, 5.37, 33.2, '#485c68');
-  for (let j = 0; j < 6; j++) {
-    glass.box(1837.1, 3.38 + j * 4.39, 772.2, 70.02, 2.39, 33.12, '#556771');
-  }
-  for (let j = 0; j <= 20; j++)
-    structure.box(1802.3 + j * 3.48, 14, 772.2, 0.57, 28.3, 33.51, ivory);
-  glass.box(1798, 21.5, 773, 12, 4.67, 6, ink);
-  for (let j = 0; j < 6; j++) acUnit(1809 + j * 10.2, 36.87, 773, 7, 4);
-  structure.box(1846, 39.4, 778, 9.6, 6.24, 11, ivory);
-  round.box(1846, 43.3, 778, 4.5, 2.3, 4.5, fascia);
 
   // Maintenance area on the north apron and low workshops along the perimeter road.
   function hangar(
@@ -286,7 +297,7 @@ export function terminal(scene: T.Scene, data: Airport, game: Tower, evening: bo
       detail.box(x + j, height + 0.4, z, 0.19, 0.18, depth, ivory);
     }
   }
-  hangar(2900, 786, 91, 159, 28, true);
+  if (!local) hangar(2900, 786, 91, 159, 28, true);
   for (let i = 0; i < 5; i++) hangar(3153 + i * 35.5, 565, 33, 40, 11 + (i % 2) * 2, false);
   // Elevated monorail and Osaka-airport station. The track centreline is from OSM.
   for (const path of data.rail)
@@ -300,12 +311,15 @@ export function terminal(scene: T.Scene, data: Airport, game: Tower, evening: bo
         round.box(x, 4.8, z, 1.33, 10.2, 1.33, fascia);
       }
     }
-  structure.box(2149, 10, 863, 111, 3, 16, ivory);
-  structure.box(2149, 18, 863, 111, 2.1, 18.5, fascia);
-  glass.box(2149, 14, 863, 110, 6.1, 15.4, pane);
-  structure.box(2154, 9.48, 831, 9, 4.4, 56, fascia);
-  for (let i = 0; i < 3; i++)
-    for (let j = 0; j < 5; j++) acUnit(2111 + 20 * j, 19.07, 858 + 5 * i, 14, 2.4);
+  if (!local) {
+    structure.box(2149, 10, 863, 111, 3, 16, ivory);
+    structure.box(2149, 18, 863, 111, 2.1, 18.5, fascia);
+    glass.box(2149, 14, 863, 110, 6.1, 15.4, pane);
+    structure.box(2154, 9.48, 831, 9, 4.4, 56, fascia);
+    for (let i = 0; i < 3; i++)
+      for (let j = 0; j < 5; j++) acUnit(2111 + 20 * j, 19.07, 858 + 5 * i, 14, 2.4);
+  }
+
   const path = data.rail.find((p) => p.some(([x, z]) => Math.abs(x - 2359) < 2 && z < 863));
   const track = new T.CatmullRomCurve3(
     (

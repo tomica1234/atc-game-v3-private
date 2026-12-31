@@ -203,6 +203,7 @@ export function kansaiScene(
   game: Tower,
   data: Airport,
   refresh: () => void,
+  local = false,
 ): (t: number) => void {
   const layout = data as KansaiLayout;
   const rainy = !!game.day.rain;
@@ -296,81 +297,98 @@ export function kansaiScene(
     }
   }
 
-  for (const [height, poly] of layout.buildings) facadeWall(poly, height, height >= 16);
-  layout.terminal.forEach((poly, i) =>
-    facadeWall(poly, i === 0 ? 15.2 : i === 1 ? 31 : 12.4, true),
-  );
+  for (const [height, poly] of layout.buildings) {
+    if (
+      local &&
+      [
+        [2293, 2745, 550, 828], // Terminal 2
+        [617, 1832, 1334, 1837], // Cargo apron
+        [2306, 4044, 1331, 1798], // Terminal 1
+      ].some(([left, right, top, bottom]) =>
+        poly.every(([x, z]) => x >= left! && x <= right! && z >= top! && z <= bottom!),
+      )
+    )
+      continue;
+    facadeWall(poly, height, height >= 16);
+  }
+  if (!local) {
+    layout.terminal.forEach((poly, i) =>
+      facadeWall(poly, i === 0 ? 15.2 : i === 1 ? 31 : 12.4, true),
+    );
+  }
   roof.place(scene, galleryRoof());
 
-  // Renzo Piano Terminal 1: 1.7 km stainless-titanium airfoil wing roof and structural ribs.
-  const canopy = new Surface();
-  for (let i = 0; i < 144; i++) {
-    const x = 2310 + i * 12,
-      center = Math.abs(x - 3176) < 174;
-    const z0 = center ? 1598 : 1724,
-      span = center ? 174 : 48;
-    const height = (t: number): number =>
-      15.4 +
-      (center ? 21.5 : 3.4 + 7.2 * Math.cos((x - 3176) / 620)) * Math.sin(Math.PI * t) +
-      (center ? 4.2 : 0);
-    for (let j = 0; j < 16; j++) {
-      const z = z0 + (span * j) / 16,
-        z2 = z0 + (span * (j + 1)) / 16,
-        y = height(j / 16),
-        y2 = height((j + 1) / 16);
-      canopy.ribbon(
-        [
-          [x - 6, (z + z2) / 2],
-          [x + 6, (z + z2) / 2],
-        ],
-        z2 - z,
-        y,
-        0,
-        false,
-        y2 - y,
-      );
-      const rib = (y + y2) / 2;
-      detail.box(x - 5.9, rib + 0.36, (z + z2) / 2, 0.34, 0.68, z2 - z + 0.12, '#8b959e');
+  if (!local) {
+    // Renzo Piano Terminal 1: 1.7 km stainless-titanium airfoil wing roof and structural ribs.
+    const canopy = new Surface();
+    for (let i = 0; i < 144; i++) {
+      const x = 2310 + i * 12,
+        center = Math.abs(x - 3176) < 174;
+      const z0 = center ? 1598 : 1724,
+        span = center ? 174 : 48;
+      const height = (t: number): number =>
+        15.4 +
+        (center ? 21.5 : 3.4 + 7.2 * Math.cos((x - 3176) / 620)) * Math.sin(Math.PI * t) +
+        (center ? 4.2 : 0);
+      for (let j = 0; j < 16; j++) {
+        const z = z0 + (span * j) / 16,
+          z2 = z0 + (span * (j + 1)) / 16,
+          y = height(j / 16),
+          y2 = height((j + 1) / 16);
+        canopy.ribbon(
+          [
+            [x - 6, (z + z2) / 2],
+            [x + 6, (z + z2) / 2],
+          ],
+          z2 - z,
+          y,
+          0,
+          false,
+          y2 - y,
+        );
+        const rib = (y + y2) / 2;
+        detail.box(x - 5.9, rib + 0.36, (z + z2) / 2, 0.34, 0.68, z2 - z + 0.12, '#8b959e');
+      }
+      if (center) {
+        glass.box(x, 11.5, 1682, 12, 22, 162, '#5a7584');
+        if (evening && i % 2 === 0) glow.box(x, 14.5, 1766, 9.8, 0.38, 1.4, '#ffe5a8');
+      }
+      glass.box(x, 8.2, 1767.5, 12, 16.2, 2.2, '#5a7584');
+      detail.box(x, 8.2, 1768.8, 0.44, 16.2, 0.85, '#e2e7e9');
+      structure.box(x, 6.1, 1768.6, 12, 0.48, 1.2, '#e1e6e7');
+      if (evening && i % 3 === 0) glow.box(x, 9.8, 1766.4, 8.5, 0.28, 0.8, '#ffdf98');
     }
-    if (center) {
-      glass.box(x, 11.5, 1682, 12, 22, 162, '#5a7584');
-      if (evening && i % 2 === 0) glow.box(x, 14.5, 1766, 9.8, 0.38, 1.4, '#ffe5a8');
-    }
-    glass.box(x, 8.2, 1767.5, 12, 16.2, 2.2, '#5a7584');
-    detail.box(x, 8.2, 1768.8, 0.44, 16.2, 0.85, '#e2e7e9');
-    structure.box(x, 6.1, 1768.6, 12, 0.48, 1.2, '#e1e6e7');
-    if (evening && i % 3 === 0) glow.box(x, 9.8, 1766.4, 8.5, 0.28, 0.8, '#ffdf98');
-  }
-  canopy.place(
-    scene,
-    new T.MeshStandardMaterial({
-      color: '#dce4e9',
-      metalness: 0.36,
-      roughness: 0.42,
-      side: T.DoubleSide,
-    }),
-  );
+    canopy.place(
+      scene,
+      new T.MeshStandardMaterial({
+        color: '#dce4e9',
+        metalness: 0.36,
+        roughness: 0.42,
+        side: T.DoubleSide,
+      }),
+    );
 
-  // Landside elevated departure viaduct & drop-off canopy along T1 central block, plus station skywalks.
-  structure.box(3176, 8.8, 1584, 380, 1.25, 16, ivory);
-  detail.box(3176, 13.6, 1591, 348, 0.55, 9.5, fascia);
-  for (let x = 2996; x <= 3356; x += 24) {
-    round.box(x, 4.1, 1584, 1.45, 8.2, 1.45, steel);
-    detail.box(x, 11.2, 1593, 0.35, 4.8, 0.35, steel);
+    // Landside elevated departure viaduct & drop-off canopy along T1 central block, plus station skywalks.
+    structure.box(3176, 8.8, 1584, 380, 1.25, 16, ivory);
+    detail.box(3176, 13.6, 1591, 348, 0.55, 9.5, fascia);
+    for (let x = 2996; x <= 3356; x += 24) {
+      round.box(x, 4.1, 1584, 1.45, 8.2, 1.45, steel);
+      detail.box(x, 11.2, 1593, 0.35, 4.8, 0.35, steel);
+    }
+    // Kansai-Airport Station concourse roof & twin enclosed pedestrian skybridges to T1 and Aeroplaza.
+    structure.box(3185, 15.8, 1516, 236, 2.2, 34, fascia);
+    glass.box(3185, 11.2, 1516, 230, 7.6, 31, '#587483');
+    for (const sx of [3128, 3238]) {
+      structure.box(sx, 11.4, 1558, 11.5, 4.4, 72, ivory);
+      glass.box(sx, 11.6, 1558, 11.8, 2.4, 70, '#5a7584');
+      structure.box(sx, 11.4, 1472, 11.5, 4.4, 62, ivory);
+      glass.box(sx, 11.6, 1472, 11.8, 2.4, 60, '#5a7584');
+    }
+    for (let j = 0; j < 7; j++) acUnit(3115 + j * 22, 31.1, 1408, 11, 4.5);
   }
-  // Kansai-Airport Station concourse roof & twin enclosed pedestrian skybridges to T1 and Aeroplaza.
-  structure.box(3185, 15.8, 1516, 236, 2.2, 34, fascia);
-  glass.box(3185, 11.2, 1516, 230, 7.6, 31, '#587483');
-  for (const sx of [3128, 3238]) {
-    structure.box(sx, 11.4, 1558, 11.5, 4.4, 72, ivory);
-    glass.box(sx, 11.6, 1558, 11.8, 2.4, 70, '#5a7584');
-    structure.box(sx, 11.4, 1472, 11.5, 4.4, 62, ivory);
-    glass.box(sx, 11.6, 1472, 11.8, 2.4, 60, '#5a7584');
-  }
-  for (let j = 0; j < 7; j++) acUnit(3115 + j * 22, 31.1, 1408, 11, 4.5);
 
   // Wing Mover (automated people-mover trams inside T1 North & South airside wings).
-  const wingShuttles = [-1, 1].map((side) => {
+  const wingShuttles = (local ? [] : [-1, 1]).map((side) => {
     const tram = new T.Group(),
       cars = new Instances();
     for (let c = -1; c <= 1; c++) {
@@ -408,23 +426,25 @@ export function kansaiScene(
     }
     signs.text(id, [ox, 11.2, 1769.4], [6.8, 0, 0], [0, 4.8, 0], '#ffce53', '#16212c', true);
   }
-  signs.text(
-    'KANSAI INTERNATIONAL AIRPORT',
-    [3176, 28.4, 1769.6],
-    [136, 0, 0],
-    [0, 7.4, 0],
-    '#f8fafc',
-    '#1b2a3a',
-  );
+  if (!local) {
+    signs.text(
+      'KANSAI INTERNATIONAL AIRPORT',
+      [3176, 28.4, 1769.6],
+      [136, 0, 0],
+      [0, 7.4, 0],
+      '#f8fafc',
+      '#1b2a3a',
+    );
 
-  // Terminal 2 (Island 2 LCC Terminal) covered boarding walkways & signage.
-  for (let k = 0; k < 5; k++) {
-    const wx = 2335 + k * 74;
-    structure.box(wx, 4.6, 562, 6.2, 4.2, 36, ivory);
-    detail.box(wx, 6.9, 562, 7.4, 0.45, 38, steel);
-    if (evening) glow.box(wx, 5.2, 544, 4.6, 0.3, 0.8, warmLight);
+    // Terminal 2 (Island 2 LCC Terminal) covered boarding walkways & signage.
+    for (let k = 0; k < 5; k++) {
+      const wx = 2335 + k * 74;
+      structure.box(wx, 4.6, 562, 6.2, 4.2, 36, ivory);
+      detail.box(wx, 6.9, 562, 7.4, 0.45, 38, steel);
+      if (evening) glow.box(wx, 5.2, 544, 4.6, 0.3, 0.8, warmLight);
+    }
+    signs.text('TERMINAL 2', [2520, 14.6, 577], [-46, 0, 0], [0, 4.6, 0], '#f8fafc', '#183247');
   }
-  signs.text('TERMINAL 2', [2520, 14.6, 577], [-46, 0, 0], [0, 4.6, 0], '#f8fafc', '#183247');
 
   // Widebody Maintenance Hangars & Coast Guard Air Station hangar on Island 1.
   function hangar(
@@ -457,7 +477,7 @@ export function kansaiScene(
     for (let j = -width * 0.44; j <= width * 0.44; j += 6)
       detail.box(x + j, height + 1.35, z, 0.38, 0.95, depth + 1.5, fascia);
   }
-  hangar(1815, 1795, 118, 92, 29, true, true);
+  if (!local) hangar(1815, 1795, 118, 92, 29, true, true);
   hangar(1965, 1795, 108, 88, 27, false, true);
   hangar(4532, 2028, 56, 44, 15, true, true);
 
@@ -477,71 +497,77 @@ export function kansaiScene(
   }
   signs.text('SKY VIEW', [4545, 21.6, 1964.4], [28, 0, 0], [0, 3.8, 0], '#fff3c4', '#1a2c3d');
 
-  // Kansai International Airport Control Tower (86m twin-shaft braced mega-frame + 360° VCR cab).
-  const [tx, tz] = tower;
-  structure.box(tx, 5.5, tz + 14, 44, 11, 28, ivory);
-  glass.box(tx, 6.4, tz + 14, 44.4, 6.2, 28.4, '#526d7c');
-  // Central elevator/equipment core and twin external white support columns.
-  structure.box(tx, 36, tz, 9.6, 72, 10.4, '#cfd5da');
-  glass.box(tx, 36, tz + 5.3, 3.6, 62, 0.4, '#3c5563');
-  for (const side of [-1, 1]) {
-    structure.box(tx + side * 11.8, 37.5, tz, 4.6, 75, 5.4, '#eaeeef');
-    for (const f of [-1, 1]) detail.box(tx + side * 8.4, 36, tz + f * 2.1, 6.8, 0.65, 0.65, steel);
-  }
-  for (let levelY = 12; levelY <= 66; levelY += 9) {
-    structure.box(tx, levelY, tz, 27.6, 1.45, 6.2, '#e2e7e9');
-    detail.box(tx, levelY - 4.2, tz, 22, 0.48, 4.2, steel, 0.24);
-  }
-  // Technical sub-cab levels and flared octagonal control cab.
-  structure.box(tx, 70.5, tz, 22.5, 5.4, 18.5, '#5b6670');
-  structure.box(tx, 74.0, tz, 27.5, 1.6, 23.5, ivory);
-  const towerCab = (
-    y: number,
-    rTop: number,
-    rBottom: number,
-    h: number,
-    color: string,
-    metal = 0.34,
-    rough = 0.2,
-  ): void => {
-    const mesh = new T.Mesh(
-      new T.CylinderGeometry(rTop, rBottom, h, 12),
-      new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough }),
+  const radarScanner = local ? undefined : controlTower();
+  function controlTower(): T.Mesh {
+    // Kansai International Airport Control Tower (86m twin-shaft braced mega-frame + 360° VCR cab).
+    const [tx, tz] = tower;
+    structure.box(tx, 5.5, tz + 14, 44, 11, 28, ivory);
+    glass.box(tx, 6.4, tz + 14, 44.4, 6.2, 28.4, '#526d7c');
+    // Central elevator/equipment core and twin external white support columns.
+    structure.box(tx, 36, tz, 9.6, 72, 10.4, '#cfd5da');
+    glass.box(tx, 36, tz + 5.3, 3.6, 62, 0.4, '#3c5563');
+    for (const side of [-1, 1]) {
+      structure.box(tx + side * 11.8, 37.5, tz, 4.6, 75, 5.4, '#eaeeef');
+      for (const f of [-1, 1])
+        detail.box(tx + side * 8.4, 36, tz + f * 2.1, 6.8, 0.65, 0.65, steel);
+    }
+    for (let levelY = 12; levelY <= 66; levelY += 9) {
+      structure.box(tx, levelY, tz, 27.6, 1.45, 6.2, '#e2e7e9');
+      detail.box(tx, levelY - 4.2, tz, 22, 0.48, 4.2, steel, 0.24);
+    }
+    // Technical sub-cab levels and flared octagonal control cab.
+    structure.box(tx, 70.5, tz, 22.5, 5.4, 18.5, '#5b6670');
+    structure.box(tx, 74.0, tz, 27.5, 1.6, 23.5, ivory);
+    const towerCab = (
+      y: number,
+      rTop: number,
+      rBottom: number,
+      h: number,
+      color: string,
+      metal = 0.34,
+      rough = 0.2,
+    ): void => {
+      const mesh = new T.Mesh(
+        new T.CylinderGeometry(rTop, rBottom, h, 12),
+        new T.MeshStandardMaterial({ color, metalness: metal, roughness: rough }),
+      );
+      mesh.position.set(tx, y, tz);
+      mesh.rotation.y = Math.PI / 12;
+      mesh.castShadow = true;
+      scene.add(mesh);
+    };
+    towerCab(77.4, 13.8, 11.4, 5.2, evening ? '#253d4c' : '#1b313f', 0.45, 0.16);
+    towerCab(80.4, 14.8, 14.2, 0.95, '#dde2e5', 0.2, 0.55);
+    towerCab(81.5, 10.6, 13.4, 1.25, '#8b959d', 0.25, 0.5);
+    for (let j = 0; j < 12; j++) {
+      const ang = ((j + 0.5) * Math.PI) / 6,
+        dx = Math.cos(ang),
+        dz = Math.sin(ang);
+      const mullion = new T.Mesh(
+        new T.CylinderGeometry(0.11, 0.11, 5.5, 6),
+        new T.MeshStandardMaterial({ color: dark }),
+      );
+      mullion.position.set(tx + 12.55 * dx, 77.4, tz + 12.55 * dz);
+      mullion.quaternion.setFromUnitVectors(
+        new T.Vector3(0, 1, 0),
+        new T.Vector3(2.3 * dx, 5.2, 2.3 * dz).normalize(),
+      );
+      scene.add(mullion);
+      if (j % 3 === 0) round.box(tx + 5.2 * dx, 84.8, tz + 5.2 * dz, 0.12, 5.8, 0.12, '#aeb5ba');
+    }
+    // Rooftop ASDE radar pedestal, rotating scanner bar, and red obstruction beacons.
+    round.box(tx, 83.2, tz, 3.6, 2.4, 3.6, ivory);
+    const radarScanner = new T.Mesh(
+      new T.BoxGeometry(5.2, 0.55, 0.68),
+      new T.MeshStandardMaterial({ color: '#f2f5f7', roughness: 0.35 }),
     );
-    mesh.position.set(tx, y, tz);
-    mesh.rotation.y = Math.PI / 12;
-    mesh.castShadow = true;
-    scene.add(mesh);
-  };
-  towerCab(77.4, 13.8, 11.4, 5.2, evening ? '#253d4c' : '#1b313f', 0.45, 0.16);
-  towerCab(80.4, 14.8, 14.2, 0.95, '#dde2e5', 0.2, 0.55);
-  towerCab(81.5, 10.6, 13.4, 1.25, '#8b959d', 0.25, 0.5);
-  for (let j = 0; j < 12; j++) {
-    const ang = ((j + 0.5) * Math.PI) / 6,
-      dx = Math.cos(ang),
-      dz = Math.sin(ang);
-    const mullion = new T.Mesh(
-      new T.CylinderGeometry(0.11, 0.11, 5.5, 6),
-      new T.MeshStandardMaterial({ color: dark }),
-    );
-    mullion.position.set(tx + 12.55 * dx, 77.4, tz + 12.55 * dz);
-    mullion.quaternion.setFromUnitVectors(
-      new T.Vector3(0, 1, 0),
-      new T.Vector3(2.3 * dx, 5.2, 2.3 * dz).normalize(),
-    );
-    scene.add(mullion);
-    if (j % 3 === 0) round.box(tx + 5.2 * dx, 84.8, tz + 5.2 * dz, 0.12, 5.8, 0.12, '#aeb5ba');
+    radarScanner.position.set(tx, 85.0, tz);
+    scene.add(radarScanner);
+    for (const side of [-1, 1]) glow.box(tx + side * 12.2, 81.2, tz, 0.58, 0.58, 0.58, '#ff381c');
+    glow.box(tx, 88.0, tz, 0.62, 0.62, 0.62, '#ff381c');
+
+    return radarScanner;
   }
-  // Rooftop ASDE radar pedestal, rotating scanner bar, and red obstruction beacons.
-  round.box(tx, 83.2, tz, 3.6, 2.4, 3.6, ivory);
-  const radarScanner = new T.Mesh(
-    new T.BoxGeometry(5.2, 0.55, 0.68),
-    new T.MeshStandardMaterial({ color: '#f2f5f7', roughness: 0.35 }),
-  );
-  radarScanner.position.set(tx, 85.0, tz);
-  scene.add(radarScanner);
-  for (const side of [-1, 1]) glow.box(tx + side * 12.2, 81.2, tz, 0.58, 0.58, 0.58, '#ff381c');
-  glow.box(tx, 88.0, tz, 0.62, 0.62, 0.62, '#ff381c');
 
   // Sky Gate Bridge R (full 3.75 km double-deck steel truss bridge to Rinku Town shore).
   const bridgeStart: XY = [4781, 2547],
@@ -724,7 +750,7 @@ export function kansaiScene(
   return (t: number) => {
     seaTime.value = t;
     bridges.animate(t);
-    radarScanner.rotation.y = t * 1.45;
+    if (radarScanner) radarScanner.rotation.y = t * 1.45;
     for (const s of wingShuttles) {
       const f = 0.5 - 0.5 * Math.cos(t / 22 + s.phase);
       s.tram.position.x = s.base + s.span * f;

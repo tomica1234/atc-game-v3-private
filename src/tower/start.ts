@@ -171,7 +171,7 @@ export function boot(root: HTMLElement): void {
      </button>`;
      })
      .join('')}</nav>
-   <footer><button id="sources">${icon('info')} データと出典</button><span>航空管制シミュレーター</span></footer>
+   <footer><button id="sources">${icon('info')} データと出典</button><a href="${import.meta.env.BASE_URL}aircraft-preview/?view=airport&amp;airport=${kix ? 'rjbb' : fuk ? 'rjff' : 'rjoo'}">機体・空港3Dビュー</a></footer>
   </section>
   <dialog class="sheet"><button class="tool close" aria-label="閉じる">${icon('close')}</button><section></section></dialog>
  </main>`;

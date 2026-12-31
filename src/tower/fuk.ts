@@ -144,6 +144,7 @@ export function fukuokaScene(
   game: Tower,
   data: Airport,
   refresh: () => void,
+  localDomesticTerminal = false,
 ): (t: number) => void {
   const layout = data as FukuokaLayout;
   const rainy = !!game.day.rain;
@@ -219,47 +220,55 @@ export function fukuokaScene(
   }
 
   for (const [height, poly] of layout.buildings) {
+    if (localDomesticTerminal && poly.every(([x, z]) => x > 2228 && x < 3162 && z > 529 && z < 788))
+      continue;
     facadeWall(poly, height, height >= 18);
   }
-  layout.terminal.forEach((poly, i) => facadeWall(poly, i === 0 ? 19.5 : 17.5, true));
+  layout.terminal.forEach((poly, i) => {
+    // The domestic terminal footprint is on the positive-Z side of the airport.
+    if (localDomesticTerminal && poly.every(([, z]) => z > 0)) return;
+    facadeWall(poly, i === 0 ? 19.5 : 17.5, true);
+  });
   roof.place(scene, galleryRoof());
 
-  // Domestic Terminal curved glass observation gallery & sweeping roofline (East side)
-  const domCanopy = new Surface();
-  for (let i = 0; i < 68; i++) {
-    const x = 2041 + i * 12.2;
-    for (let j = 0; j < 6; j++) {
-      const z0 = 602 + j * 11,
-        z1 = z0 + 11,
-        y0 = 19.6 + 3.2 * Math.sin(((j / 6) * Math.PI) / 2),
-        y1 = 19.6 + 3.2 * Math.sin((((j + 1) / 6) * Math.PI) / 2);
-      domCanopy.ribbon(
-        [
-          [x - 6.1, (z0 + z1) / 2],
-          [x + 6.1, (z0 + z1) / 2],
-        ],
-        z1 - z0,
-        y0,
-        0,
-        false,
-        y1 - y0,
-      );
+  if (!localDomesticTerminal) {
+    // Domestic Terminal curved glass observation gallery & sweeping roofline (East side)
+    const domCanopy = new Surface();
+    for (let i = 0; i < 68; i++) {
+      const x = 2041 + i * 12.2;
+      for (let j = 0; j < 6; j++) {
+        const z0 = 602 + j * 11,
+          z1 = z0 + 11,
+          y0 = 19.6 + 3.2 * Math.sin(((j / 6) * Math.PI) / 2),
+          y1 = 19.6 + 3.2 * Math.sin((((j + 1) / 6) * Math.PI) / 2);
+        domCanopy.ribbon(
+          [
+            [x - 6.1, (z0 + z1) / 2],
+            [x + 6.1, (z0 + z1) / 2],
+          ],
+          z1 - z0,
+          y0,
+          0,
+          false,
+          y1 - y0,
+        );
+      }
     }
+    domCanopy.place(
+      scene,
+      new T.MeshStandardMaterial({
+        color: '#d7dfe5',
+        metalness: 0.42,
+        roughness: 0.34,
+        side: T.DoubleSide,
+      }),
+    );
+    // Domestic 4F open-air observation deck parapet & warm evening illumination
+    structure.box(2490, 20.4, 598, 420, 1.5, 9, ivory);
+    glass.box(2490, 21.6, 594, 418, 1.3, 0.25, '#88b9cf');
+    glow.box(2490, 19.1, 597, 410, 0.35, 1.2, warmLight);
+    signs.text('FUKUOKA', [2490, 23.6, 595], [-46, 0, 0], [0, 5.2, 0], '#f5fbff');
   }
-  domCanopy.place(
-    scene,
-    new T.MeshStandardMaterial({
-      color: '#d7dfe5',
-      metalness: 0.42,
-      roughness: 0.34,
-      side: T.DoubleSide,
-    }),
-  );
-  // Domestic 4F open-air observation deck parapet & warm evening illumination
-  structure.box(2490, 20.4, 598, 420, 1.5, 9, ivory);
-  glass.box(2490, 21.6, 594, 418, 1.3, 0.25, '#88b9cf');
-  glow.box(2490, 19.1, 597, 410, 0.35, 1.2, warmLight);
-  signs.text('FUKUOKA', [2490, 23.6, 595], [-46, 0, 0], [0, 5.2, 0], '#f5fbff');
 
   // International Terminal sweeping silver wave roof (West side, z ≈ -340)
   const intlCanopy = new Surface();

@@ -486,6 +486,9 @@ button:enabled:active {
 .home footer button:hover {
   color: white;
 }
+.home footer a {
+  color: inherit;
+}
 .sheet {
   max-width: min(540px, 94vw);
   max-height: 86dvh;
