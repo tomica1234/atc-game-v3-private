@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>機体ビューア</title>
+<title>機体・空港3Dビュー | SKYPORT</title>
 <style>
 :root{color-scheme:dark;font:15px system-ui,sans-serif;background:#101923;color:#e6edf5}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:flex;flex-direction:column}
-header{display:flex;justify-content:space-between;align-items:center;padding:15px 20px;border-bottom:1px solid #354353;background:#151f2b}h1{font-size:18px;margin:0}a{color:#9cc9ff}small{color:#9daebe}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:64px;padding:8px 20px;border-bottom:1px solid #354353;background:#151f2b}h1{font-size:18px;margin:0}a{color:#9cc9ff}small{color:#9daebe}
+.viewer-nav{display:flex;gap:4px}.viewer-nav button[aria-pressed=true]{background:#34516c;border-color:#86b7ea}
+[hidden]{display:none!important}#airport-frame{display:block;width:100%;height:calc(100dvh - 64px);min-height:440px;border:0;background:#111b24}
 #layout{display:grid;grid-template-columns:270px 1fr;flex:1;min-height:0}
 aside{padding:18px;background:#151f2b;display:flex;flex-direction:column;gap:12px}label{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;color:#b9c8d9;font-size:13px}
 select,button,input{font:inherit;color:inherit;background:#243346;border:1px solid #42566c;border-radius:7px;padding:9px;max-width:100%}
@@ -17,12 +19,19 @@ button{cursor:pointer}button:hover{background:#34516c}button:disabled,select:dis
 #status{font-size:13px;line-height:1.5;overflow-wrap:anywhere;color:#cad9e8}#status[data-error=true]{color:#ffaeae}
 #meta{font-variant-numeric:tabular-nums;line-height:1.6;font-size:13px;color:#c1d0df}
 details{font-size:12px;color:#b9c8d9}details summary{cursor:pointer}details[open]{display:grid;gap:10px}#credits{line-height:1.5;overflow-wrap:anywhere}
-@media(max-width:700px){#layout{display:flex;flex-direction:column}#stage{order:-1;height:49dvh;min-height:280px}aside{padding:12px;gap:9px}header{padding:10px 12px}h1{font-size:16px}}
+@media(max-width:700px){#layout{display:flex;flex-direction:column}#stage{order:-1;height:49dvh;min-height:280px}aside{padding:12px;gap:9px}header{padding:8px 12px}header a,.viewer-nav button{font-size:13px}h1{font-size:16px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.183.2/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.183.2/examples/jsm/"}}</script>
 </head>
 <body>
-<header><h1>機体ビューア</h1><a href="../">ゲームに戻る</a></header>
+<header>
+<h1>SKYPORT 3D</h1>
+<nav class="viewer-nav" aria-label="3Dビューの切り替え">
+<button type="button" id="show-aircraft" aria-controls="layout" aria-pressed="true">機体</button>
+<button type="button" id="show-airport" aria-controls="airport-frame" aria-pressed="false">空港</button>
+</nav>
+<a href="../">ゲームに戻る</a>
+</header>
 <main id="layout">
 <aside>
 <label>航空会社<select id="airline" aria-label="航空会社"></select></label>
@@ -37,10 +46,54 @@ details{font-size:12px;color:#b9c8d9}details summary{cursor:pointer}details[open
 </details>
 </aside><section id="stage" aria-label="3D機体ビュー"></section>
 </main>
+<iframe id="airport-frame" title="空港3Dビュー" hidden></iframe>
+<script>
+{
+ const aircraft = document.getElementById('layout');
+ const frame = document.getElementById('airport-frame');
+ const aircraftButton = document.getElementById('show-aircraft');
+ const airportButton = document.getElementById('show-airport');
+ function showView(showAirport) {
+  const url = new URL(location.href);
+  aircraft.hidden = showAirport;
+  frame.hidden = !showAirport;
+  aircraftButton.setAttribute('aria-pressed', String(!showAirport));
+  airportButton.setAttribute('aria-pressed', String(showAirport));
+  if (showAirport) {
+   url.searchParams.set('view', 'airport');
+   if (!frame.hasAttribute('src')) {
+    const source = new URL('../scenery-preview/', url);
+    source.searchParams.set('embed', '1');
+    const code = url.searchParams.get('airport');
+    if (code) source.searchParams.set('airport', code);
+    frame.src = source.href;
+   }
+  } else {
+   url.searchParams.delete('view');
+   document.dispatchEvent(new Event('aircraft-view-visible'));
+  }
+  history.replaceState(history.state, '', url);
+ }
+ aircraftButton.addEventListener('click', () => showView(false));
+ airportButton.addEventListener('click', () => showView(true));
+ frame.addEventListener('load', () => {
+  if (!frame.hasAttribute('src')) return;
+  const code = frame.contentDocument?.documentElement.dataset.airport;
+  if (!code) return;
+  const url = new URL(location.href);
+  url.searchParams.set('airport', code);
+  history.replaceState(history.state, '', url);
+ });
+ showView(new URLSearchParams(location.search).get('view') === 'airport');
+}
+</script>
 <script type="module">
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+if (document.getElementById('layout').hidden) {
+ await new Promise(resolve => document.addEventListener('aircraft-view-visible', resolve, {once:true}));
+}
 const $=id=>document.getElementById(id);
 const status=(s,error=false)=>{$('status').textContent=s;$('status').dataset.error=String(error);};
 const raw=(repo,ref,path)=>'https://raw.githubusercontent.com/'+repo+'/'+ref+'/'+path.split('/').map(encodeURIComponent).join('/');
@@ -82,7 +135,7 @@ for(const [color,intensity,pos] of [['#fff2e0',3,[-22,38,-29]],['#c9dcff',1.4,[2
 function resize(){const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),r=w/h;renderer.setSize(w,h);camera.left=-23*Math.max(1,r);camera.right=-camera.left;camera.top=23*Math.max(1,1/r);camera.bottom=-camera.top;camera.updateProjectionMatrix();}
 function view(name){const positions={perspective:[50,23,-62],front:[0,0,-90],side:[90,0,0],opposite:[-90,0,0],top:[0,90,.01],bottom:[0,-90,-.01],rear:[0,0,90]};camera.position.set(...(positions[name]||positions.perspective));controls.target.set(0,0,0);camera.lookAt(controls.target);controls.update();}
 new ResizeObserver(resize).observe(host);resize();view('perspective');
-renderer.setAnimationLoop(()=>{controls.update();renderer.render(scene,camera);});
+renderer.setAnimationLoop(()=>{if(!host.closest('#layout').hidden){controls.update();renderer.render(scene,camera);}});
 
 // GLB1 -> GLB2 converter (same as before)
 function upgrade(data,id){

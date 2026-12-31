@@ -19,6 +19,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository == 'tomica1234/atc-game-v3'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +80,7 @@ jobs:
         run: pnpm run test:e2e
 
   deploy:
+    if: github.repository == 'tomica1234/atc-game-v3'
     needs: build
     runs-on: ubuntu-latest
     environment:

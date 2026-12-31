@@ -1,0 +1,172 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  background: #111b24;
+  color: #e8f0f5;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+}
+
+header,
+footer {
+  padding: 0.8rem clamp(1rem, 3vw, 2.5rem);
+}
+
+header {
+  display: flex;
+  gap: 1rem 2.2rem;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid #32444f;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand {
+  color: #a4e5e0;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+nav,
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+nav a,
+.controls a,
+button {
+  padding: 0.46rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 0.35rem;
+  font: inherit;
+  cursor: pointer;
+}
+
+nav a:hover,
+nav a[aria-current='page'] {
+  background: #223b46;
+  border-color: #3e666b;
+  color: #c6f5ed;
+}
+
+nav span {
+  margin-inline-start: 0.18rem;
+  font:
+    0.75em ui-monospace,
+    monospace;
+  opacity: 0.7;
+}
+
+.view {
+  min-height: 360px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #294353;
+}
+
+.view canvas {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  display: block;
+}
+
+.details,
+.controls,
+.status {
+  position: absolute;
+  margin: 0;
+}
+
+.details {
+  top: 1rem;
+  left: 1rem;
+  padding: 0.85rem 1.1rem;
+  border-radius: 0.5rem;
+  background: #142631ed;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.2rem, 3vw, 1.75rem);
+}
+
+#runways {
+  margin: 0.45rem 0;
+  white-space: pre-wrap;
+  color: #a4e5e0;
+  font:
+    0.85rem ui-monospace,
+    monospace;
+}
+
+#runways:empty {
+  display: none;
+}
+
+.credit {
+  display: inline-block;
+  margin-top: 0.35rem;
+  color: #c6d6df;
+  font-size: 0.82rem;
+}
+
+.controls {
+  bottom: 1rem;
+  right: 1rem;
+  left: 1rem;
+  justify-content: flex-end;
+}
+
+.controls a,
+button,
+.status {
+  color: #e8f0f5;
+  background: #142631ed;
+  border-color: #59727c;
+}
+
+.controls a:hover,
+button:hover {
+  background: #243f4d;
+}
+
+.status {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 0.75rem 1rem;
+  border-radius: 0.35rem;
+  white-space: nowrap;
+}
+
+footer {
+  color: #a9bdc7;
+  font-size: 0.8rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.detail-note {
+  margin: 0.45rem 0 0;
+  font-size: 0.75rem;
+  color: #b4c6cf;
+}

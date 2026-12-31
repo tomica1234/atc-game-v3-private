@@ -23,6 +23,7 @@ export default defineConfig({
         kansai: fileURLToPath(new URL('./kix/index.html', import.meta.url)),
         fukuoka: fileURLToPath(new URL('./fuk/index.html', import.meta.url)),
         game: fileURLToPath(new URL('./index.html', import.meta.url)),
+        sceneryPreview: fileURLToPath(new URL('./scenery-preview/index.html', import.meta.url)),
         collisionPreview: fileURLToPath(new URL('./collision-preview/index.html', import.meta.url)),
       },
     },

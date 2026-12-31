@@ -13,6 +13,7 @@ import { terminal } from './terminal';
 import { skyAndTerrain } from './scenery';
 import { fleet } from './fleet';
 import { loadViewerAircraft } from './real-aircraft';
+import { disposeLocalAirport, loadLocalAirport } from './local-scenery';
 import { aircraftImpact } from './aircraft-impact';
 import { inspectionPose, lengths, pose, smooth, tower, type Airport, type XY } from './itami';
 import type { Plane, Tower } from './operations';
@@ -52,7 +53,10 @@ export async function fieldView(
   };
   const context = canvas.getContext('webgl2', opts) as WebGL2RenderingContext | null;
   if (!context) throw new Error('WebGL 2 unavailable');
-  const models = await loadViewerAircraft();
+  const [models, localScenery] = await Promise.all([
+    loadViewerAircraft(),
+    loadLocalAirport(kix ? 'rjbb' : fuk ? 'rjff' : 'rjoo'),
+  ]);
   const renderer = new T.WebGLRenderer({ canvas, context, ...opts });
   renderer.localClippingEnabled = true;
   renderer.toneMapping = T.ACESFilmicToneMapping;
@@ -156,11 +160,12 @@ export async function fieldView(
   };
   airfield(scene, data, quality, evening, wet);
   const apronStart = scene.children.length;
+  if (localScenery) scene.add(localScenery);
   const updateTerminal = kix
-    ? kansaiScene(scene, evening, game, data, refresh)
+    ? kansaiScene(scene, evening, game, data, refresh, !!localScenery)
     : fuk
-      ? fukuokaScene(scene, evening, game, data, refresh)
-      : terminal(scene, data, game, evening);
+      ? fukuokaScene(scene, evening, game, data, refresh, !!localScenery)
+      : terminal(scene, data, game, evening, !!localScenery);
   groundServices(scene, evening);
   const patrol = game.day.closure || game.day.birdStrike ? patrolVan(scene) : undefined;
   if (!kix && !fuk)
@@ -342,9 +347,15 @@ export async function fieldView(
           : 15.6 + 16.4 * smooth((z - 666) / 30);
       camera.position.y = Math.max(camera.position.y, terminalBlend * clearance);
     } else {
-      if (view === 1)
-        camera.position.set(tower[0], kix ? 86 : fuk ? 51.5 : 63.5, tower[1] - (fuk ? 14 : 10));
-      else if (fuk) {
+      if (view === 1) {
+        if (localScenery && kix) camera.position.set(2678, 86, 1478);
+        else
+          camera.position.set(
+            tower[0],
+            localScenery && !fuk ? 81 : kix ? 86 : fuk ? 51.5 : 63.5,
+            tower[1] - (fuk ? 14 : 10),
+          );
+      } else if (fuk) {
         // Domestic 4F open-air observation deck overlooking parallel runways & International Terminal
         camera.position.set(2490, 24.2, 586);
         if (!p || !a) aim.set(1750, 8, 105);
@@ -505,6 +516,7 @@ export async function fieldView(
     dispose: () => {
       resize.disconnect();
       canvas.removeEventListener('webglcontextlost', onLoss);
+      if (localScenery) disposeLocalAirport(localScenery);
       renderer.dispose();
       renderer.forceContextLoss();
     },
