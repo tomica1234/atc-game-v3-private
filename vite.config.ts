@@ -3,7 +3,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   // GitHub Pages serves the game from a subpath.
-  base: '/atc-game-v3/',
+  base: '/atc-game-v3-private/',
   // Discover the lazy 3D module and all of its shared Three.js entry points
   // up front. A second dependency pass would reload a shift on first launch.
   optimizeDeps: {
