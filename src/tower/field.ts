@@ -164,7 +164,10 @@ export async function fieldView(
   const updateTerminal = kix
     ? kansaiScene(scene, evening, game, data, refresh, !!localScenery)
     : fuk
-      ? fukuokaScene(scene, evening, game, data, refresh, !!localScenery)
+      ? fukuokaScene(scene, evening, game, data, refresh, {
+          domestic: !!localScenery,
+          international: !!localScenery?.getObjectByName('Fukuoka_International_Terminal'),
+        })
       : terminal(scene, data, game, evening, !!localScenery);
   groundServices(scene, evening);
   const patrol = game.day.closure || game.day.birdStrike ? patrolVan(scene) : undefined;

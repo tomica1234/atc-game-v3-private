@@ -3,8 +3,9 @@
 Run from the project root with the converter and its Python dependencies on
 PYTHONPATH. Pass the directory containing the extracted packages, followed by
 the converter's output directory (one matching subdirectory per package).
-This script also needs pyproj and Shapely. For the larger RJTT GLB, apply
-glTF Transform meshopt compression with 16-bit positions after export.
+This script also needs pyproj and Shapely 2.1 or newer. RJTT and RJFF need
+DracoPy and requests for the PLATEAU terminal tiles. For the larger RJTT
+GLB, apply glTF Transform meshopt compression with 16-bit positions after export.
 """
 
 import argparse
@@ -19,11 +20,22 @@ import struct
 
 from msfs2blender import bgl, gltf
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 from shapely import make_valid, union_all
 from shapely.geometry import LineString, Polygon
 
 from config import Projection, load_config
+from itami_scenery import (
+    add_itami_terminal,
+    itami_terminal_footprints,
+    trim_itami_pier_mesh,
+)
+from terminal_scenery import (
+    close_facade_feet,
+    naha_terminal_outline,
+    native_facade_outlines,
+    trim_naha_apron_mesh,
+)
 
 PACKAGES = {
     "rjff": "rjff-dt",
@@ -147,20 +159,28 @@ class Scene:
             item.update(min=array.min(0).tolist(), max=array.max(0).tolist())
         return self.add("accessors", item)
 
-    def texture(self, path):
-        if path not in self.textures:
+    def texture(self, path, directx_normal=False):
+        key = (path, directx_normal)
+        if key not in self.textures:
             with Image.open(path) as image:
-                image.thumbnail((2048, 2048), Image.Resampling.LANCZOS)
                 buffer = io.BytesIO()
-                image.save(buffer, format="WEBP", quality=87, method=2)
-            view = self.view(buffer.getvalue())
-            image = self.add("images", {"bufferView": view, "mimeType": "image/webp"})
-            self.textures[path] = self.add(
-                "textures", {"extensions": {"EXT_texture_webp": {"source": image}}}
-            )
-        return self.textures[path]
+                if directx_normal:
+                    r, g, b = image.convert("RGB").split()
+                    image = Image.merge("RGB", (r, ImageOps.invert(g), b))
+                image.save(buffer, format="WEBP", quality=93, method=4)
+            self.textures[key] = self.webp_texture(buffer.getvalue())
+        return self.textures[key]
+
+    def webp_texture(self, data):
+        image = self.add("images", {"bufferView": self.view(data), "mimeType": "image/webp"})
+        return self.add("textures", {"extensions": {"EXT_texture_webp": {"source": image}}})
 
     def materials(self, source, textures):
+        source_extensions = source["asset"].get("extensions", {})
+        directx = (
+            source_extensions.get("ASOBO_normal_map_convention", {})
+            .get("tangent_space_convention") == "DirectX"
+        )
         models = []
         for original in source.get("materials", []):
             extensions = original.get("extensions", {})
@@ -172,6 +192,12 @@ class Scene:
             material.pop("extras", None)
             pbr = material.setdefault("pbrMetallicRoughness", {})
             pbr["metallicFactor"] = min(pbr.get("metallicFactor", 0), 0.55)
+            if "ASOBO_material_kitty_glass" in extensions or "ASOBO_material_glass" in extensions:
+                # MSFS uses a separate reflection mask. Retain the window frames
+                # and tinted panes when rendering without that reflection pass.
+                color = pbr.get("baseColorFactor", [1, 1, 1, 1])
+                pbr["baseColorFactor"] = [*color[:3], max(color[3], 0.58)]
+                pbr["roughnessFactor"] = min(pbr.get("roughnessFactor", 1), 0.34)
             for parent, keys in (
                 (material, ("normalTexture", "occlusionTexture", "emissiveTexture")),
                 (pbr, ("baseColorTexture", "metallicRoughnessTexture")),
@@ -192,7 +218,7 @@ class Scene:
                     if path is None:
                         del parent[key]
                         continue
-                    props["index"] = self.texture(path)
+                    props["index"] = self.texture(path, directx and key == "normalTexture")
                     props.pop("extensions", None)
             models.append(self.add("materials", material))
         return models
@@ -202,7 +228,7 @@ class Scene:
         for material, chunks in batches.items():
             offset = 0
             indices = []
-            for points, _, _, _, faces in chunks:
+            for points, _, _, _, faces, *_ in chunks:
                 indices.append(faces + offset)
                 offset += len(points)
             attributes = {}
@@ -212,6 +238,12 @@ class Scene:
                 values = np.concatenate([chunk[i] for chunk in chunks]).astype("<f4")
                 if i < 2 or values.any():
                     attributes[attribute] = self.accessor(values, bounds=i == 0)
+            if any(len(chunk) > 5 for chunk in chunks):
+                colors = np.concatenate([
+                    chunk[5] if len(chunk) > 5 else np.ones((len(chunk[0]), 3))
+                    for chunk in chunks
+                ]).astype("<f4")
+                attributes["COLOR_0"] = self.accessor(colors)
             primitive = {
                 "attributes": attributes,
                 "indices": self.accessor(np.concatenate(indices).astype("<u4")),
@@ -227,7 +259,7 @@ class Scene:
 
     def write(self, path, metadata):
         self.data["extras"] = metadata
-        if self.textures:
+        if self.data["textures"]:
             self.data["extensionsUsed"] = self.data["extensionsRequired"] = [
                 "EXT_texture_webp"
             ]
@@ -459,7 +491,7 @@ def preview_pavement(layout, project, runways, taxiways):
     return outlines(land, 4000), outlines(aprons.simplify(2), 300)
 
 
-def convert_airport(code, source, converted, destination):
+def convert_airport(code, source, converted, destination, plateau_cache=None):
     layout = json.loads((converted / "layout.json").read_text())
     runway = next(
         (r for airport in layout["airports"] for r in airport["runways"]), None
@@ -476,6 +508,15 @@ def convert_airport(code, source, converted, destination):
         path.name.casefold(): path for path in (converted / "textures").glob("*.png")
     }
     scene, models = Scene(), {}
+    itami_piers, itami_bridges, itami_core = (
+        itami_terminal_footprints(
+            Path(__file__).resolve().parents[2] / "public" / "itm" / "airport.json"
+        )
+        if code == "rjoo"
+        else ({}, None, None)
+    )
+    naha_outline = naha_terminal_outline().buffer(7) if code == "roah" else None
+    facade_outlines = native_facade_outlines(code)
     count = 0
     for o in layout["objects"]:
         guid = o["guid"]
@@ -506,15 +547,38 @@ def convert_airport(code, source, converted, destination):
         )
         matrix[:3, 3] = (x, y, z)
         batches = defaultdict(list)
+        piers = itami_piers.get(name)
         for mid, mesh in placed_geometry(model, matrix):
             if mid is None or materials[mid] is not None:
+                if piers:
+                    mesh = trim_itami_pier_mesh(mesh, piers, itami_bridges)
+                if naha_outline is not None and name == "h044_terminal":
+                    mesh = trim_naha_apron_mesh(mesh, naha_outline)
+                if not len(mesh[-1]):
+                    continue
                 batches[materials[mid] if mid is not None else None].append(mesh)
         if not batches:
             continue
+        if name in facade_outlines:
+            close_facade_feet(batches, facade_outlines[name], scene.data["materials"])
         scene.mesh(name, batches)
         count += 1
     if not count:
         raise ValueError(f"{code}: no local geometry")
+    if itami_piers:
+        add_itami_terminal(scene, textures, itami_piers, itami_core)
+    finishes = None
+    if code == "rjff":
+        from fukuoka_scenery import add_international_extension, international_materials
+
+        finishes = international_materials(scene)
+        add_international_extension(scene, finishes)
+    if code in {"rjtt", "rjff"}:
+        from plateau_terminals import append_plateau_terminals
+
+        append_plateau_terminals(
+            scene, code, project, plateau_cache or converted.parent / "plateau-tiles", finishes
+        )
     scene.write(destination / f"{code}.glb", {"placements": count})
     if code in {"rjtt", "roah"}:
         runways, taxiways = runway_and_taxiways(source, project)
@@ -527,6 +591,9 @@ def convert_airport(code, source, converted, destination):
 
 def write_preview(destination, code, layout, project, runways, taxiways):
     land, aprons = preview_pavement(layout, project, runways, taxiways)
+    if code == "rjtt":
+        shoreline = Path(__file__).with_name("terminal-footprints") / "rjtt-land.json"
+        land = json.loads(shoreline.read_text())["outlines"]
     data = {"runways": runways, "taxiways": taxiways, "land": land, "aprons": aprons}
     (destination / f"{code}.json").write_text(json.dumps(data, separators=(",", ":")))
 
@@ -536,6 +603,7 @@ def main():
     parser.add_argument("packages", type=Path)
     parser.add_argument("converted", type=Path)
     parser.add_argument("airports", nargs="*", metavar="ICAO")
+    parser.add_argument("--plateau-cache", type=Path)
     args = parser.parse_args()
     if any(code not in PACKAGES for code in args.airports):
         parser.error(f"available airports: {', '.join(PACKAGES)}")
@@ -543,7 +611,9 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     for code in args.airports or PACKAGES:
         package = PACKAGES[code]
-        convert_airport(code, args.packages / package, args.converted / package, output)
+        convert_airport(
+            code, args.packages / package, args.converted / package, output, args.plateau_cache
+        )
 
 
 if __name__ == "__main__":

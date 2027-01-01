@@ -137,7 +137,8 @@ async function main(): Promise<void> {
         <h1>${airport.name}</h1>
         <p id="runways"></p>
         <a class="credit" href="${airport.source}" target="_blank" rel="noreferrer">${airport.author} ↗</a>
-        ${code === 'rjtt' ? '<p class="detail-note">追加パック収録の施設を表示</p>' : ''}
+        ${code === 'rjtt' || code === 'rjff' ? '<p class="detail-note">建物データ <a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noreferrer">国土交通省 Project PLATEAU</a>（加工）</p>' : ''}
+        ${code === 'rjbb' ? '' : `<p class="detail-note">${code === 'rjtt' ? '海岸線' : '建物外形'} © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></p>`}
       </div>
       <p class="status" role="status">3Dモデルを読み込み中…</p>
       <div class="controls" hidden>

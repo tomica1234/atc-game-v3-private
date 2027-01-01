@@ -1,0 +1,63 @@
+{
+  "rjtt": {
+    "groundHeight": 40.0,
+    "tiles": [
+      {
+        "url": "https://assets.cms.plateau.reearth.io/assets/a9/ea2016-3ecc-4dc4-84f8-488b13f2816b/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod2/data/data350.b3dm",
+        "buildings": {
+          "bldg_85660669-ad73-413e-b750-b1c28309955a": "Terminal 1",
+          "bldg_118bd0d2-d792-403d-b5a7-9004661e8f0b": "Parking P2"
+        }
+      },
+      {
+        "url": "https://assets.cms.plateau.reearth.io/assets/a9/ea2016-3ecc-4dc4-84f8-488b13f2816b/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod2/data/data347.b3dm",
+        "buildings": {
+          "bldg_8f8402e5-225b-4511-9689-490bdf162865": "Terminal 2",
+          "bldg_f4fabe14-cef4-40fc-8778-ddfe74439d1d": "Parking P3"
+        }
+      },
+      {
+        "url": "https://assets.cms.plateau.reearth.io/assets/a9/ea2016-3ecc-4dc4-84f8-488b13f2816b/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod2/data/data437.b3dm",
+        "buildings": {
+          "bldg_96c5aebd-2cb5-40e5-8cb3-55fcc563a6ed": "Terminal 3",
+          "bldg_c8125973-3a67-4ce1-977e-a3a6f861df5b": "Parking P5"
+        }
+      },
+      {
+        "url": "https://assets.cms.plateau.reearth.io/assets/a9/ea2016-3ecc-4dc4-84f8-488b13f2816b/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod2/data/data389.b3dm",
+        "buildings": {
+          "bldg_a51ef926-e19d-405c-b242-a576132eeae5": "Terminal 3 boarding concourse"
+        }
+      },
+      {
+        "url": "https://assets.cms.plateau.reearth.io/assets/a9/ea2016-3ecc-4dc4-84f8-488b13f2816b/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod2/data/data352.b3dm",
+        "buildings": {
+          "bldg_1ef85eef-02b7-49ab-8a04-63074fdd7b36": "Parking P1"
+        }
+      },
+      {
+        "url": "https://assets.cms.plateau.reearth.io/assets/a9/ea2016-3ecc-4dc4-84f8-488b13f2816b/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod2/data/data349.b3dm",
+        "buildings": {
+          "bldg_d00814bb-0b4e-46a8-a413-0f4e556829f3": "Parking P4"
+        }
+      },
+      {
+        "url": "https://assets.cms.plateau.reearth.io/assets/a9/ea2016-3ecc-4dc4-84f8-488b13f2816b/13111_ota-ku_pref_2025_citygml_1_op_bldg_3dtiles_13111_ota-ku_lod2/data/data351.b3dm",
+        "buildings": {
+          "bldg_f637d895-defb-44ad-971b-727e46fa7f7f": "Parking P4 annex"
+        }
+      }
+    ]
+  },
+  "rjff": {
+    "groundHeight": 38.8,
+    "tiles": [
+      {
+        "url": "https://assets.cms.plateau.reearth.io/assets/15/c3e22e-aa0a-411c-b34d-d40035ae940b/40130_fukuoka-shi_city_2024_citygml_2_op_bldg_3dtiles_40132_hakata-ku_lod2/data/data35.b3dm",
+        "buildings": {
+          "bldg_cbe224f6-ecd0-4295-a2bc-1561f25a939b": "Fukuoka_International_Terminal"
+        }
+      }
+    ]
+  }
+}
