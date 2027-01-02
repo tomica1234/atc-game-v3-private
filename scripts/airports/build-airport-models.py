@@ -15,9 +15,9 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import nearest_points
 
 from airport_buildings import (
-    Facade, canopy, control_tower, envelope, garage, gate_vestibule, grid_of, make_materials,
-    observation_deck, pier, pitched_canopy, plant, polygons, rooftop_truss_sign, screened_penthouse,
-    sign, skybridge, surface, terrace,
+    Facade, canopy, control_tower, envelope, garage, gate_vestibule, grid_of, maintenance_hangar,
+    make_materials, monorail_station, observation_deck, pier, pitched_canopy, plant, polygons,
+    rooftop_truss_sign, screened_penthouse, sign, skybridge, surface, terrace,
 )
 from airport_mesh import AirportScene, Mesh
 
@@ -223,15 +223,21 @@ def itami(scene, m):
         gate_vestibule(central_mesh, m, gx, gz - 1.4, (0, -1))
     scene.object("Central terminal atrium", central_mesh)
 
-    # North Terminal Hall (kept as baseline continuity for Review Unit 2, cleanly joined at y=14.4m at x=2265)
+    # 3. North Terminal Hall (JAL North Wing: crisp stepped 1F-3F base + 4F set-back pavilion + skylight,
+    #    joined cleanly at y=14.4m to Central Terminal Atrium at x=2265)
     north_shape = main.intersection(box(2264.98, 700, 2555, 861))
-    def north_roof(x, z):
-        t = min(1.0, max(0.0, (x - 2265) / 48))
-        return 14.4 + 5.6 * t * dome(x, 2365, 118) * dome(z, 775, 69)
-    building(scene, m, "North terminal hall", north_shape, north_roof,
-             style=Facade(bay=4.8, glass=0.64, overhang=0.52))
+    north_mesh = Mesh()
+    envelope(north_mesh, m, north_shape, flat(14.4), base_style)
+    north_pav = north_shape.intersection(box(2264.98, 742, 2436, 782))
+    north_skylight = (rectangle(2348, 761, 66, 7),)
+    envelope(north_mesh, m, north_pav, flat(19.2), pavilion_style, ground=14.4, skyline=north_skylight)
+    screened_penthouse(north_mesh, m, 2348, 774, 34, 7.5, 19.2, 1.9)
+    # 2F boarding-bridge vestibules along North hall airside facade (bridge[17..20])
+    for gx, gz in ((2338.2, 718.0), (2431.0, 719.0)):
+        gate_vestibule(north_mesh, m, gx, gz - 1.4, (0, -1))
+    scene.object("North terminal hall", north_mesh)
 
-    # 3. Itami Observation Deck ("La Sora" 4F) & Landside Entrance Canopy / Monorail Skybridge
+    # 4. Itami Observation Deck ("La Sora" 4F across South + Central + North) & Landside Canopies / Monorail Skybridge
     plaza = Mesh()
     # Full unobstructed 4F La Sora timber deck across South + Central airside roof (y=14.45m, z=705..735)
     observation_deck(
@@ -239,14 +245,20 @@ def itami(scene, m):
         lawn_x=2158,
         pergolas=((1968, 16), (2048, 18), (2108, 15), (2218, 18)),
     )
+    # North Wing 4F La Sora timber observation deck extension (ref: north-deck.jpg 2025)
+    observation_deck(
+        plaza, m, 2344, 731.5, 164, 21.0, 14.45,
+        pergolas=((2305, 16), (2385, 16)),
+    )
     # Iconic raised white-truss 'OSAKA INTERNATIONAL AIRPORT' rooftop sign atop the 4F airside white fascia
     rooftop_truss_sign(scene, plaza, 2166, 733.0, 19.45, "OSAKA INTERNATIONAL AIRPORT", 42, 3.3)
 
     # Landside pitched entrance canopies (ref: terminal-ext.jpg) attached flush to 1F/2F terminal front
     pitched_canopy(plaza, m, [(1906, 816), (1985, 817), (2058, 817)], 12.6, 4.9, 6.5, pitch_dir=1)
     pitched_canopy(plaza, m, [(2074, 809), (2165, 809), (2260, 815)], 13.8, 5.0, 6.7, pitch_dir=1)
-    # Continuation canopy toward North forecourt
-    canopy(plaza, m, [(2265, 816), (2394, 812)], 10.4, 6.4)
+    # North Terminal landside pitched entrance canopies matching South/Central
+    pitched_canopy(plaza, m, [(2265, 815), (2344, 815)], 12.6, 4.9, 6.5, pitch_dir=1)
+    pitched_canopy(plaza, m, [(2358, 787), (2428, 787)], 11.4, 4.9, 6.5, pitch_dir=1)
     # Parallel bus & taxi island shelters along the forecourt traffic islands (ref: terminal-ext.jpg)
     pitched_canopy(plaza, m, [(1910, 845), (2065, 846)], 5.2, 3.6, 4.4, pitch_dir=-1)
     pitched_canopy(plaza, m, [(2195, 844), (2325, 839)], 5.2, 3.6, 4.4, pitch_dir=-1)
@@ -291,33 +303,45 @@ def itami(scene, m):
     screened_penthouse(south_outer_mesh, m, 1775, 682, 10, 26, 11.6, 1.55, tangent=(0.50, 0.866))
     scene.object("South outer concourse", south_outer_mesh)
 
-    # North Airside Pier & North Outer Concourse (kept at baseline for Review Unit 2)
-    for name, shape in (("North outer concourse", north_outer), ("North airside pier", north)):
-        x0, z0, x1, z1 = shape.bounds
+    # North Airside Pier & North Outer Concourse (Review Unit 2: matching stepped neck/head + vestibules)
+    north_pier_mesh = Mesh()
+    north_neck = north.intersection(box(2235, 660.5, 2280, 706))
+    north_head = north.intersection(box(2235, 600, 2280, 661.0))
+    envelope(north_pier_mesh, m, north_neck, flat(9.2), pier_neck_style)
+    envelope(north_pier_mesh, m, north_head, flat(12.2), pier_head_style)
+    screened_penthouse(north_pier_mesh, m, 2256.5, 636, 10.5, 28, 12.2, 1.65)
+    # Exact 2F bridge vestibules matched to North pier's anchors (bridge[35], bridge[36], bridge[37])
+    gate_vestibule(north_pier_mesh, m, 2239.2, 634.0, (-1, 0), floor_y=4.1)
+    gate_vestibule(north_pier_mesh, m, 2239.3, 614.1, (-1, 0), floor_y=4.1)
+    gate_vestibule(north_pier_mesh, m, 2256.0, 607.3, (0, -1), floor_y=4.1)
+    scene.object("North airside pier", north_pier_mesh)
 
-        def pier_roof(x, z):
-            head = max(0, min(1, (z1 - z - 46) / 12))
-            return 9.4 + 2.75 * head + 1.1 * dome(x, (x0 + x1) / 2, max(16, (x1 - x0) / 2))
-
-        building(scene, m, name, shape, pier_roof, style=Facade(bay=4.4, floor=3.8, base=1.6, glass=0.67), hvac=False)
+    north_outer_mesh = Mesh()
+    envelope(north_outer_mesh, m, north_outer, flat(11.6), pier_head_style)
+    screened_penthouse(north_outer_mesh, m, 2501.7, 652.6, 10, 26, 11.6, 1.55, tangent=(0.416, -0.909))
+    scene.object("North outer concourse", north_outer_mesh)
 
     for name, x, z, width, depth, h in (("South parking structure", 1952, 894, 116, 55, 13.5),
                                           ("North parking structure", 2300, 881, 105, 60, 13.5)):
         parking(scene, m, name, rectangle(x, z, width, depth), 4, h)
-    building(scene, m, "Osaka Airport station", rectangle(2149, 863, 111, 18), flat(18.8),
-             style=Facade(bay=4.6, floor=4.4, glass=0.64, overhang=0.85, uniform_glass=True,
-                          louver_band=True, parapet=0.65, fascia_mat="panel"), hvac=False)
-    building(scene, m, "East maintenance hangar", rectangle(2900, 786, 91, 159),
-             lambda x, _: 20 + 7 * dome(x, 2900, 47), style=Facade(bay=10, glass=0.28), hvac=False)
+    station_mesh = Mesh()
+    monorail_station(station_mesh, m, 2149, 863, 111, 18, 16.4)
+    scene.object("Osaka Airport station", station_mesh)
+
+    hangar_mesh = Mesh()
+    maintenance_hangar(hangar_mesh, m, rectangle(2900, 786, 91, 159), lambda x, _: 20 + 7 * dome(x, 2900, 47))
+    scene.object("East maintenance hangar", hangar_mesh)
+
     tower(scene, m, "Itami control tower", 1788.4, 773.5, 65.2, 7.5, 9.5)
     bridges(scene, m, survey_paths(union_all((whole, south, north, south_outer, south_link)), plan["bridge"]))
     forecourt(scene, m, [
         box(1830, 799, 2446, 926),
         box(1744, 735, 1922, 845),
-        # Viewer-only concrete apron fill beneath South/Central airside piers & bridges
-        box(1802, 694, 2270, 756),
-        box(1985, 598, 2248, 718),
+        # Viewer-only concrete apron fill beneath South, Central, and North piers & bridges
+        box(1802, 694, 2498, 756),
+        box(1985, 598, 2295, 718),
         box(1718, 616, 1824, 745),
+        box(2435, 588, 2555, 735),
     ], [
         (14, [(1785, 827), (1895, 842), (2184, 843), (2350, 834), (2460, 828)]),
         (10, [(1865, 915), (2176, 917), (2360, 919), (2450, 875)]),

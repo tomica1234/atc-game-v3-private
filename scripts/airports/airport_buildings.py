@@ -295,8 +295,16 @@ def garage(mesh, m, footprint, levels, height):
             for a, b in pairwise(block.exterior.coords):
                 mesh.wall(m["soffit"], a, b, 0, 0, height - 0.5, height - 0.5)
         point = part.representative_point()
-        mesh.box(m["wall"], point.x, point.y, 8, 7, 0, height + 2.8)
-        mesh.box(m["trim"], point.x, point.y, 8.6, 7.6, height + 2.8, 0.35)
+        mesh.box(m["wall"], point.x, point.y, 8.6, 7.6, 0, height + 3.4)
+        mesh.box(m["glass_clear"], point.x, point.y, 8.75, 4.2, height + 0.6, 2.2)
+        mesh.box(m["panel"], point.x, point.y, 9.2, 8.2, height + 3.35, 0.42)
+        # Rooftop perimeter light masts (compact, crisp aerial silhouette)
+        x0, z0, x1, z1 = part.bounds
+        for lx in np.linspace(x0 + 14, x1 - 14, max(2, round((x1 - x0) / 34))):
+            for lz in (z0 + 4.5, z1 - 4.5):
+                if contains_xy(part.buffer(-2.5), lx, lz):
+                    mesh.box(m["post"], lx, lz, 0.24, 0.24, height + 0.2, 4.8)
+                    mesh.box(m["panel"], lx, lz, 1.35, 0.42, height + 4.9, 0.22)
         parking_rows(mesh, m, part, height + 0.21, point)
 
 
@@ -398,18 +406,39 @@ def control_tower(mesh, m, x, z, height, shaft, cab, sides=8, phase=pi / 8):
                                       (b[0] + width, top, b[1]), (a[0] + width, base, a[1])])
         mesh.face(mat, [(xx, top, zz) for xx, zz in reversed(high)])
 
-    bottom = height - 14
-    tier(m["wall"], 0, bottom, shaft * 1.12, shaft)
-    for y in np.arange(8, bottom - 2, 7.5):
-        tier(m["trim"], y, y + 0.19, shaft * 1.13, shaft * 1.13)
-    tier(m["soffit"], bottom, bottom + 4, shaft, cab * 0.86)
-    tier(m["trim"], bottom + 4, bottom + 6, cab * 0.91, cab)
-    tier(m["shade"], bottom + 6, height - 0.9, cab * 0.83, cab, True)
-    tier(m["roof"], height - 1, height + 0.55, cab * 1.05, cab * 0.76)
-    mesh.box(m["post"], x, z, 0.46, 0.46, height + 0.55, 4.2)
-    mesh.box(m["post"], x, z, 5.0, 0.65, height + 3.6, 0.5)
-    for shift in (-0.62, 0, 0.62):
-        mesh.box(m["beacon"], x + cab * shift, z, 0.46, 0.46, height + 0.45, 0.46)
+    bottom = height - 15.5
+    # Ground-level concrete plinth & main tapered shaft with crisp vertical structural ribs
+    tier(m["concrete"], 0, 4.2, shaft * 1.24, shaft * 1.15)
+    tier(m["wall"], 4.2, bottom, shaft * 1.14, shaft)
+    for k in range(sides):
+        ang = phase + 2 * pi * k / sides
+        rx, rz = x + shaft * 1.07 * cos(ang), z + shaft * 1.07 * sin(ang)
+        mesh.box(m["panel"], rx, rz, 0.46, 0.46, 4.2, bottom - 4.2, (cos(ang), sin(ang)))
+    for y in np.arange(10, bottom - 2, 7.5):
+        tier(m["trim"], y, y + 0.22, shaft * 1.13, shaft * 1.13)
+    # Lower equipment pod & cantilevered radar/observation gallery deck with perimeter rail
+    tier(m["soffit"], bottom, bottom + 4.2, shaft, cab * 0.88)
+    tier(m["panel"], bottom + 4.2, bottom + 5.6, cab * 0.96, cab * 1.06)
+    # Gallery safety railing posts & top rail
+    gal_ring = ring(cab * 1.04)
+    for i in range(sides):
+        j = (i + 1) % sides
+        mesh.wall(m["post"], gal_ring[i], gal_ring[j], bottom + 6.45, bottom + 6.45, bottom + 6.62, bottom + 6.62)
+        mesh.box(m["post"], gal_ring[i][0], gal_ring[i][1], 0.14, 0.14, bottom + 5.55, 1.12)
+    # Sub-cab mechanical collar + dramatic outward-flared ATC glass cab with angled dark mullions
+    tier(m["trim"], bottom + 5.6, bottom + 7.2, cab * 0.86, cab * 0.84)
+    tier(m["shade"], bottom + 7.2, height - 1.1, cab * 0.82, cab * 1.04, True)
+    # Sun-visor cantilevered brow overhang & rooftop equipment penthouse
+    tier(m["panel"], height - 1.15, height - 0.55, cab * 1.14, cab * 1.12)
+    tier(m["roof"], height - 0.55, height + 0.55, cab * 1.06, cab * 0.80)
+    # Rooftop ASDE surface-movement radar radome + VHF antenna mast
+    dome_y = height + 0.55
+    tier(m["panel"], dome_y, dome_y + 1.4, cab * 0.42, cab * 0.36)
+    tier(m["panel"], dome_y + 1.4, dome_y + 2.6, cab * 0.36, cab * 0.18)
+    mesh.box(m["post"], x + cab * 0.32, z + cab * 0.18, 0.34, 0.34, dome_y, 5.4)
+    mesh.box(m["post"], x + cab * 0.32, z + cab * 0.18, 3.8, 0.45, dome_y + 4.3, 0.36)
+    for shift in (-0.58, 0, 0.58):
+        mesh.box(m["beacon"], x + cab * shift, z, 0.46, 0.46, dome_y + 0.25, 0.46)
 
 
 def sign(scene, mesh, x, z, y, text, width, tangent=(1, 0)):
@@ -637,3 +666,58 @@ def gate_vestibule(mesh, m, x, z, tangent, floor_y=4.15, width=4.6, depth=3.6):
     mesh.box(m["panel"], x, z, depth + 0.25, width + 0.3, floor_y + 2.60, 0.46, tangent)
     for sy in (-width / 2 + 0.14, width / 2 - 0.14):
         mesh.box(m["pergola"], x - tz * sy, z + tx * sy, 0.20, 0.20, floor_y, 2.65, tangent)
+
+
+def monorail_station(mesh, m, x, z, width, depth, height=16.4):
+    """Elevated monorail/rail airport station with concrete viaduct beam, piers,
+    glazed concourse, overhanging station roof, and central skylight monitor."""
+    # Elevated concrete monorail guideway beams & T-piers extending beyond station ends
+    guide_len = width + 56
+    for dz in (-2.4, 2.4):
+        mesh.box(m["concrete"], x, z + dz, guide_len, 1.45, 5.8, 1.35)
+    for px in np.linspace(x - guide_len / 2 + 6, x + guide_len / 2 - 6, 8):
+        mesh.box(m["concrete"], px, z, 1.65, 2.1, -0.35, 6.2)
+        mesh.box(m["concrete"], px, z, 1.85, 7.2, 5.2, 0.95)
+    # 1F entrance lobby core + 2F/3F glazed concourse & platform enclosure
+    mesh.box(m["concrete"], x, z, width * 0.55, depth * 0.68, -0.35, 6.2)
+    mesh.box(m["panel"], x, z, width, depth, 6.2, 1.4)
+    mesh.box(m["glass_clear"], x, z, width - 1.2, depth - 0.6, 7.6, height - 9.4)
+    # Rhythmic structural portal frames along platform facade
+    for sx in np.linspace(x - width / 2 + 1.2, x + width / 2 - 1.2, max(6, round(width / 5.4))):
+        for side in (-1, 1):
+            mesh.box(m["panel"], sx, z + side * (depth / 2 - 0.12), 0.42, 0.55, 6.2, height - 7.4)
+        mesh.box(m["trim"], sx, z, 0.24, depth + 2.2, height - 1.45, 0.28)
+    # Overhanging white station roof & longitudinal skylight monitor
+    mesh.box(m["panel"], x, z, width + 3.2, depth + 2.6, height - 1.3, 1.15)
+    mesh.box(m["roof"], x, z, width + 3.0, depth + 2.4, height - 0.15, 0.22)
+    mesh.box(m["pergola"], x, z, width * 0.72, 5.6, height + 0.05, 1.45)
+    mesh.box(m["skylight"], x, z, width * 0.70, 5.0, height + 1.45, 0.25)
+
+
+def maintenance_hangar(mesh, m, footprint, height_fn, *, door_side="-x"):
+    """High-bay airport maintenance hangar with sliding hangar bay doors, overhead door box truss,
+    corrugated steel rib pilasters, clerestory ribbon glazing, and low side workshop annex."""
+    x0, z0, x1, z1 = footprint.bounds
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    w, d = x1 - x0, z1 - z0
+    envelope(
+        mesh, m, footprint, height_fn,
+        Facade(bay=9.5, floor=6.5, glass=0.22, base=1.2, fin=0.42, fascia=1.4, overhang=0.65,
+               uniform_glass=True, louver_band=True, fascia_mat="panel"),
+    )
+    # Massive sliding hangar doors + overhead steel truss box on the airside face
+    door_h = 15.8
+    if door_side == "-x":
+        door_x = x0 - 0.35
+        mesh.box(m["soffit"], door_x, cz, 0.55, d * 0.84, 0.0, door_h)
+        # Overhead sliding-door guide track & structural box beam
+        mesh.box(m["panel"], door_x - 0.55, cz, 1.8, d * 0.88, door_h, 2.4)
+        mesh.box(m["trim"], door_x - 0.55, cz, 1.9, d * 0.88, door_h + 2.35, 0.28)
+        # Vertical sliding door leaf seams & upper translucent clerestory band
+        for pz in np.linspace(z0 + d * 0.10, z1 - d * 0.10, 10):
+            mesh.box(m["trim"], door_x - 0.28, pz, 0.22, 0.28, 0.0, door_h)
+        mesh.box(m["glass_clear"], door_x - 0.18, cz, 0.18, d * 0.82, door_h + 2.8, 1.6)
+        # Low 2-story workshop/office annex along the opposite (+X) rear wall
+        mesh.box(m["wall"], x1 + 4.5, cz, 9.0, d * 0.72, 0.0, 8.2)
+        mesh.box(m["glass"], x1 + 9.02, cz, 0.12, d * 0.68, 4.4, 2.1)
+        mesh.box(m["panel"], x1 + 4.5, cz, 9.6, d * 0.74, 8.1, 0.55)
