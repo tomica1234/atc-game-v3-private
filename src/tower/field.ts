@@ -160,13 +160,21 @@ export async function fieldView(
   };
   airfield(scene, data, quality, evening, wet);
   const apronStart = scene.children.length;
-  if (localScenery) scene.add(localScenery);
+  if (localScenery) {
+    for (const name of ['Static_boarding_bridges', 'Forecourt_pavement']) {
+      const previewDetail = localScenery.getObjectByName(name);
+      if (previewDetail) previewDetail.visible = false;
+    }
+    scene.add(localScenery);
+  }
+  const modeledTowerView = localScenery?.getObjectByName('Tower_camera');
   const updateTerminal = kix
     ? kansaiScene(scene, evening, game, data, refresh, !!localScenery)
     : fuk
       ? fukuokaScene(scene, evening, game, data, refresh, {
           domestic: !!localScenery,
           international: !!localScenery?.getObjectByName('Fukuoka_International_Terminal'),
+          tower: !!localScenery?.getObjectByName('Fukuoka_Control_Tower'),
         })
       : terminal(scene, data, game, evening, !!localScenery);
   groundServices(scene, evening);
@@ -351,7 +359,8 @@ export async function fieldView(
       camera.position.y = Math.max(camera.position.y, terminalBlend * clearance);
     } else {
       if (view === 1) {
-        if (localScenery && kix) camera.position.set(2678, 86, 1478);
+        if (modeledTowerView) camera.position.copy(modeledTowerView.position);
+        else if (localScenery && kix) camera.position.set(2678, 86, 1478);
         else
           camera.position.set(
             tower[0],

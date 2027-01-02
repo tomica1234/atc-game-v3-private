@@ -2,46 +2,60 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Surface } from '../tower/geometry';
 import { loadLocalAirport, localSceneryDirectory, type LocalAirport } from '../tower/local-scenery';
+import { runways as itamiRunways, type Runway as GameRunway } from '../content/airports/rjoo';
+import { kixApronPads, kixRunways } from '../content/airports/kansai';
+import { fukApronPads, fukRunways } from '../content/airports/fukuoka';
 import type { XY } from '../content/airports/types';
 import './preview.css';
 
+interface Viewpoint {
+  name: string;
+  center: XY;
+  span: number;
+  from: XY;
+}
+
 const airports: Record<
   LocalAirport,
-  { name: string; label: string; author: string; source: string; game?: string }
+  { name: string; label: string; game?: { id: string; path: string }; views: Viewpoint[] }
 > = {
   rjtt: {
     name: '羽田空港',
     label: '羽田',
-    author: 'karuchie · Haneda Fix 1.4.6',
-    source:
-      'https://flightsim.to/addon/12425/rjtt-tokyo-international-airport-revised-based-on-the-new-new-aerodrome-chart',
+    views: [
+      { name: '第1ターミナル', center: [-1218, 290], span: 740, from: [-0.79, 0.5] },
+      { name: '第2ターミナル', center: [-650, 225], span: 720, from: [0.81, -0.4] },
+      { name: '第3ターミナル', center: [-2440, 861], span: 620, from: [0.69, -0.65] },
+    ],
   },
   roah: {
     name: '那覇空港',
     label: '那覇',
-    author: 'KAZE / Kuro',
-    source: 'https://flightsim.to/addon/5768/naha-bouhatei/',
+    views: [{ name: '旅客ターミナル', center: [1735, -1928], span: 650, from: [-0.91, 0.28] }],
   },
   rjbb: {
     name: '関西国際空港',
     label: '関空',
-    author: 'nsajid',
-    source: 'https://flightsim.to/addon/55970/rjbb-kansai-international-airport',
-    game: '?airport=KIX',
+    game: { id: 'KIX', path: 'kix' },
+    views: [
+      { name: '第1ターミナル', center: [3190, 1695], span: 990, from: [0.38, 0.9] },
+      { name: '第2ターミナル', center: [2503, 686], span: 340, from: [0.31, 0.85] },
+    ],
   },
   rjoo: {
     name: '大阪国際空港',
     label: '伊丹',
-    author: 'KADO',
-    source: 'https://flightsim.to/addon/51064/osaka-intl-airport-japan',
-    game: '?airport=ITM',
+    game: { id: 'ITM', path: 'itm' },
+    views: [{ name: '旅客ターミナル', center: [2135, 720], span: 535, from: [-0.31, -0.88] }],
   },
   rjff: {
     name: '福岡空港',
     label: '福岡',
-    author: 'Homohageki',
-    source: 'https://flightsim.to/addon/15388/rjff-fukuoka-airport-domestic-terminal',
-    game: '?airport=FUK',
+    game: { id: 'FUK', path: 'fuk' },
+    views: [
+      { name: '国内線ターミナル', center: [2695, 625], span: 560, from: [-0.27, -0.93] },
+      { name: '国際線ターミナル', center: [1650, -354], span: 380, from: [0.28, 0.94] },
+    ],
   },
 };
 
@@ -58,6 +72,46 @@ interface Layout {
   aprons: XY[][];
   runways: Runway[];
   taxiways: [XY, XY, number, boolean][];
+  stands?: XY[][];
+  roads?: [number, XY[]][];
+}
+
+async function json<T>(url: string): Promise<T> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`HTTP ${response.status} ${url}`);
+  return (await response.json()) as T;
+}
+
+async function gameLayout(path: string): Promise<Layout> {
+  const data = await json<{
+    islands?: XY[][];
+    apron: XY[][];
+    taxi: [string, XY[]][];
+    parking: [string, XY[]][];
+    roads?: [number, XY[]][];
+  }>(`${import.meta.env.BASE_URL}${path}/airport.json`);
+  const catalog = path === 'kix' ? kixRunways : path === 'fuk' ? fukRunways : itamiRunways;
+  const names = path === 'kix' ? ['06L', '06R'] : path === 'fuk' ? ['34L', '34R'] : ['32L', '32R'];
+  const runway = (config: GameRunway, name: string): Runway => ({
+    center: [config.start + config.length / 2, config.z],
+    length: config.length,
+    width: config.width,
+    heading: 90,
+    names: [name, config.endName],
+  });
+  return {
+    land: data.islands ?? [],
+    aprons: [
+      ...data.apron,
+      ...(path === 'kix' ? kixApronPads : path === 'fuk' ? fukApronPads : []),
+    ],
+    runways: [runway(catalog['32L'], names[0]!), runway(catalog['32R'], names[1]!)],
+    taxiways: data.taxi.flatMap(([, points]) =>
+      points.slice(1).map((point, i) => [points[i]!, point, 21, true]),
+    ),
+    stands: data.parking.map(([, path]) => path),
+    ...(data.roads ? { roads: data.roads } : {}),
+  };
 }
 
 function pavement(scene: T.Scene, layout: Layout): void {
@@ -67,6 +121,7 @@ function pavement(scene: T.Scene, layout: Layout): void {
   const taxiLines = new Surface();
   const runway = new Surface();
   const lines = new Surface();
+  const roads = new Surface();
   for (const polygon of layout.land) land.polygon(polygon, -0.6);
   for (const polygon of layout.aprons) aprons.polygon(polygon, -0.48);
   for (const [a, b, width, marked] of layout.taxiways) {
@@ -74,6 +129,8 @@ function pavement(scene: T.Scene, layout: Layout): void {
     taxi.ribbon([a, b], width, -0.35);
     if (marked) taxiLines.ribbon([a, b], 0.36, -0.3);
   }
+  for (const path of layout.stands ?? []) taxiLines.ribbon(path, 0.23, -0.29);
+  for (const [width, path] of layout.roads ?? []) roads.ribbon(path, width, -0.4);
   for (const r of layout.runways) {
     const h = T.MathUtils.degToRad(r.heading);
     const [x, z] = r.center;
@@ -99,14 +156,11 @@ function pavement(scene: T.Scene, layout: Layout): void {
     }
   }
   const surface = (layer: Surface, color: string): void => {
-    layer.place(
-      scene,
-      new T.MeshStandardMaterial({ color, roughness: 0.93, side: T.DoubleSide }),
-      false,
-    );
+    layer.place(scene, new T.MeshStandardMaterial({ color, roughness: 0.93, side: T.DoubleSide }));
   };
   surface(land, '#54634f');
   surface(aprons, '#838b89');
+  surface(roads, '#60666b');
   surface(taxi, '#596868');
   surface(taxiLines, '#c79845');
   surface(runway, '#303b42');
@@ -136,14 +190,14 @@ async function main(): Promise<void> {
       <div class="details">
         <h1>${airport.name}</h1>
         <p id="runways"></p>
-        <a class="credit" href="${airport.source}" target="_blank" rel="noreferrer">${airport.author} ↗</a>
-        ${code === 'rjtt' || code === 'rjff' ? '<p class="detail-note">建物データ <a href="https://www.mlit.go.jp/plateau/" target="_blank" rel="noreferrer">国土交通省 Project PLATEAU</a>（加工）</p>' : ''}
-        ${code === 'rjbb' ? '' : `<p class="detail-note">${code === 'rjtt' ? '海岸線' : '建物外形'} © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></p>`}
+        <p class="detail-note"><a href="${localSceneryDirectory}SOURCES.md" target="_blank" rel="noreferrer">SKYPORT 自作モデル・出典 ↗</a></p>
+        <p class="detail-note">地図データ © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a></p>
       </div>
       <p class="status" role="status">3Dモデルを読み込み中…</p>
       <div class="controls" hidden>
-        ${airport.game ? `<a href="${base}${airport.game}" target="_top">管制ゲームを開く</a>` : ''}
-        <button type="button" id="overview">初期視点</button>
+        ${airport.game ? `<a href="${base}?airport=${airport.game.id}" target="_top">管制ゲームを開く</a>` : ''}
+        <select id="viewpoint" aria-label="ターミナル"><option value="" disabled>ターミナルを選択</option>${airport.views.map((view, i) => `<option value="${i}">${view.name}</option>`).join('')}</select>
+        <button type="button" id="overview">空港全体</button>
         <button type="button" id="top-view">真上から</button>
       </div>
     </section>
@@ -151,62 +205,59 @@ async function main(): Promise<void> {
   const status = root.querySelector<HTMLElement>('.status')!;
   const view = root.querySelector<HTMLElement>('.view')!;
   const toolbar = root.querySelector<HTMLElement>('.controls')!;
-  const layoutPromise =
-    code === 'rjtt' || code === 'roah'
-      ? fetch(`${localSceneryDirectory}${code}.json`).then(async (response) => {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return (await response.json()) as Layout;
-        })
-      : undefined;
+  const layoutPromise = airport.game
+    ? gameLayout(airport.game.path)
+    : json<Layout>(`${localSceneryDirectory}${code}.json`);
   const [model, layout] = await Promise.all([loadLocalAirport(code), layoutPromise]);
   if (!model) throw new Error('空港モデルが見つかりません');
 
   const renderer = new T.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.6));
   renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   renderer.domElement.setAttribute('aria-label', `${airport.name}の3D表示`);
   view.prepend(renderer.domElement);
 
   const scene = new T.Scene();
   scene.background = new T.Color('#9cbdd0');
   scene.fog = new T.FogExp2('#9cbdd0', 0.000041);
-  const sun = new T.DirectionalLight('#fff4dc', 2.6);
-  sun.position.set(-3500, 4900, 2100);
-  scene.add(model, sun, new T.HemisphereLight('#e3f3ff', '#888076', 1.8));
+  const sun = new T.DirectionalLight('#fff4dc', 2.45);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.normalBias = 0.24;
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 8000;
+  scene.add(model, sun, sun.target, new T.HemisphereLight('#e3f3ff', '#888076', 1.62));
+  const coastal = code !== 'rjoo' && code !== 'rjff';
   const floor = new T.Mesh(
     new T.PlaneGeometry(120000, 120000),
-    new T.MeshStandardMaterial({ color: layout ? '#476d83' : '#5a6665', roughness: 0.92 }),
+    new T.MeshStandardMaterial({ color: coastal ? '#476d83' : '#607056', roughness: 0.92 }),
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = layout ? -12 : -0.8;
+  floor.position.y = coastal ? -12 : -0.8;
+  floor.receiveShadow = !coastal;
   scene.add(floor);
-  if (layout) {
-    pavement(scene, layout);
-    root.querySelector<HTMLElement>('#runways')!.textContent = layout.runways
-      .map((runway) => runway.names.join('/'))
-      .join('  ·  ');
-  }
+  pavement(scene, layout);
+  root.querySelector<HTMLElement>('#runways')!.textContent = layout.runways
+    .map((runway) => runway.names.join('/'))
+    .join('  ·  ');
 
   const framing = new T.Box3().setFromObject(model);
-  if (layout) {
-    framing.makeEmpty();
-    for (const r of layout.runways) {
-      const h = T.MathUtils.degToRad(r.heading);
-      for (const side of [-1, 1]) {
-        framing.expandByPoint(
-          new T.Vector3(
-            r.center[0] + (side * Math.sin(h) * r.length) / 2,
-            0,
-            r.center[1] - (side * Math.cos(h) * r.length) / 2,
-          ),
-        );
-      }
+  for (const r of layout.runways) {
+    const h = T.MathUtils.degToRad(r.heading);
+    for (const side of [-1, 1]) {
+      framing.expandByPoint(
+        new T.Vector3(
+          r.center[0] + (side * Math.sin(h) * r.length) / 2,
+          0,
+          r.center[1] - (side * Math.cos(h) * r.length) / 2,
+        ),
+      );
     }
-    framing.expandByScalar(code === 'roah' ? 330 : 470);
-  } else if (code === 'rjoo') {
-    // The detached Shinkansen model extends well beyond the terminal area.
-    framing.set(new T.Vector3(1570, 0, 515), new T.Vector3(2960, 80, 1110));
   }
+  framing.expandByScalar(130);
   const center = framing.getCenter(new T.Vector3());
   center.y = 5;
   const size = framing.getSize(new T.Vector3());
@@ -218,11 +269,26 @@ async function main(): Promise<void> {
   controls.maxDistance = distance * 5;
   const render = (): void => renderer.render(scene, camera);
   controls.addEventListener('change', render);
-  const reset = (top = false): void => {
-    const offset = top ? new T.Vector3(0, 1.36, 0.0001) : new T.Vector3(0.62, 0.75, 0.78);
-    camera.position.copy(center).addScaledVector(offset, distance / Math.min(camera.aspect, 1));
-    controls.target.copy(center);
+  const reset = (top = false, focus?: Viewpoint): void => {
+    const origin = focus ? new T.Vector3(focus.center[0], 7, focus.center[1]) : center;
+    const span = focus?.span ?? distance;
+    const from = focus?.from ?? [0.62, 0.78];
+    const offset = top ? new T.Vector3(0, 1.36, 0.0001) : new T.Vector3(from[0], 0.56, from[1]);
+    camera.position.copy(origin).addScaledVector(offset, span / Math.min(camera.aspect, 1));
+    controls.target.copy(origin);
+    sun.target.position.copy(origin);
+    sun.position.copy(origin).add(new T.Vector3(-1200, 1900, 840));
+    const bounds = Math.min(1800, Math.max(330, span * 1.05));
+    Object.assign(sun.shadow.camera, {
+      left: -bounds,
+      right: bounds,
+      bottom: -bounds,
+      top: bounds,
+    });
+    sun.shadow.camera.updateProjectionMatrix();
+    renderer.shadowMap.needsUpdate = true;
     controls.update();
+    render();
   };
   const resize = (): void => {
     const { clientWidth, clientHeight } = view;
@@ -234,10 +300,21 @@ async function main(): Promise<void> {
   };
   const observer = new ResizeObserver(resize);
   observer.observe(view);
-  root.querySelector('#overview')?.addEventListener('click', () => reset());
-  root.querySelector('#top-view')?.addEventListener('click', () => reset(true));
+  const viewpoints = root.querySelector<HTMLSelectElement>('#viewpoint')!;
+  viewpoints.addEventListener('change', () =>
+    reset(false, airport.views[Number(viewpoints.value)]),
+  );
+  root.querySelector('#overview')?.addEventListener('click', () => {
+    viewpoints.value = '';
+    reset();
+  });
+  root.querySelector('#top-view')?.addEventListener('click', () => {
+    viewpoints.value = '';
+    reset(true);
+  });
+  viewpoints.value = '0';
   resize();
-  reset();
+  reset(false, airport.views[0]);
   status.hidden = true;
   toolbar.hidden = false;
 }

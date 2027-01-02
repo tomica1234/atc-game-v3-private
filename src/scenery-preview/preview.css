@@ -49,6 +49,7 @@ nav,
 
 nav a,
 .controls a,
+.controls select,
 button {
   padding: 0.46rem 0.7rem;
   border: 1px solid transparent;
@@ -120,13 +121,6 @@ h1 {
   display: none;
 }
 
-.credit {
-  display: inline-block;
-  margin-top: 0.35rem;
-  color: #c6d6df;
-  font-size: 0.82rem;
-}
-
 .controls {
   bottom: 1rem;
   right: 1rem;
@@ -135,6 +129,7 @@ h1 {
 }
 
 .controls a,
+.controls select,
 button,
 .status {
   color: #e8f0f5;

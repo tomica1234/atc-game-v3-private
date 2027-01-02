@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { fukSpots, fukTower } from '../content/airports/fukuoka';
+import { fukApronPads, fukSpots, fukTower } from '../content/airports/fukuoka';
 import { Instances, seeded, Signage, Surface, texture } from './geometry';
 import { streetLights } from './illumination';
 import { distance, lerp, type Airport, type XY } from './itami';
@@ -37,20 +37,7 @@ export async function loadFukuokaLayout(): Promise<Airport> {
           ] as XY[]);
     });
   // Concrete apron slabs along Domestic North/South and International West concourses
-  data.apron.push(
-    [
-      [1560, 380],
-      [2960, 380],
-      [2960, 615],
-      [1560, 615],
-    ],
-    [
-      [1290, -305],
-      [2130, -305],
-      [2130, -145],
-      [1290, -145],
-    ],
-  );
+  data.apron.push(...fukApronPads);
   return data;
 }
 
@@ -144,7 +131,7 @@ export function fukuokaScene(
   game: Tower,
   data: Airport,
   refresh: () => void,
-  localTerminals = { domestic: false, international: false },
+  localTerminals = { domestic: false, international: false, tower: false },
 ): (t: number) => void {
   const layout = data as FukuokaLayout;
   const rainy = !!game.day.rain;
@@ -307,35 +294,40 @@ export function fukuokaScene(
         side: T.DoubleSide,
       }),
     );
+    glow.box(1710, 17.6, -295, 720, 0.35, 1.2, warmLight);
+    signs.text('INTERNATIONAL', [1710, 22.8, -294], [64, 0, 0], [0, 4.4, 0], '#f5fbff');
   }
-  glow.box(1710, 17.6, -295, 720, 0.35, 1.2, warmLight);
-  signs.text('INTERNATIONAL', [1710, 22.8, -294], [64, 0, 0], [0, 4.4, 0], '#f5fbff');
 
-  // Fukuoka Airport Control Tower (RJFF TWR at [2187.4, 582.7])
-  const [tx, tz] = fukTower;
-  structure.box(tx, 23, tz, 11.5, 46, 11.5, ivory);
-  for (let y = 8; y <= 40; y += 6.5) {
-    detail.box(tx, y, tz, 12.1, 0.55, 12.1, steel);
+  let animateTower: ((time: number) => void) | undefined;
+  if (!localTerminals.tower) {
+    // Fukuoka Airport Control Tower (RJFF TWR at [2187.4, 582.7])
+    const [tx, tz] = fukTower;
+    structure.box(tx, 23, tz, 11.5, 46, 11.5, ivory);
+    for (let y = 8; y <= 40; y += 6.5) {
+      detail.box(tx, y, tz, 12.1, 0.55, 12.1, steel);
+    }
+    structure.box(tx, 47.4, tz, 16.4, 3.2, 16.4, dark);
+    glass.box(tx, 50.8, tz, 15.2, 4.1, 15.2, '#6994ab');
+    structure.box(tx, 53.5, tz, 17.4, 1.2, 17.4, ivory);
+    detail.box(tx, 58.2, tz, 0.55, 8.4, 0.55, steel);
+    const beacon = new T.Mesh(
+      new T.SphereGeometry(0.65, 10, 8),
+      new T.MeshBasicMaterial({ color: '#ff5242', toneMapped: false }),
+    );
+    beacon.position.set(tx, 62.6, tz);
+    scene.add(beacon);
+
+    const radarDish = new T.Mesh(
+      new T.BoxGeometry(5.6, 1.05, 0.7),
+      new T.MeshStandardMaterial({ color: '#eef3f7', roughness: 0.35 }),
+    );
+    radarDish.position.set(tx, 55.6, tz);
+    scene.add(radarDish);
+    animateTower = (time) => {
+      radarDish.rotation.y = time * 1.35;
+      beacon.visible = Math.floor(time * 1.6) % 2 === 0;
+    };
   }
-  structure.box(tx, 47.4, tz, 16.4, 3.2, 16.4, dark);
-  glass.box(tx, 50.8, tz, 15.2, 4.1, 15.2, '#6994ab');
-  structure.box(tx, 53.5, tz, 17.4, 1.2, 17.4, ivory);
-  detail.box(tx, 58.2, tz, 0.55, 8.4, 0.55, steel);
-  const beacon = new T.Mesh(
-    new T.SphereGeometry(0.65, 10, 8),
-    new T.MeshBasicMaterial({ color: '#ff5242', toneMapped: false }),
-  );
-  beacon.position.set(tx, 62.6, tz);
-  scene.add(beacon);
-
-  const radarDish = new T.Group();
-  const dishBar = new T.Mesh(
-    new T.BoxGeometry(5.6, 1.05, 0.7),
-    new T.MeshStandardMaterial({ color: '#eef3f7', roughness: 0.35 }),
-  );
-  radarDish.add(dishBar);
-  radarDish.position.set(tx, 55.6, tz);
-  scene.add(radarDish);
 
   // Connect passenger jetbridges on Domestic North & International West stands
   for (const [id, [, end]] of Object.entries(fukSpots)) {
@@ -382,7 +374,6 @@ export function fukuokaScene(
 
   return (t: number): void => {
     bridges.animate(t);
-    radarDish.rotation.y = t * 1.35;
-    beacon.visible = Math.floor(t * 1.6) % 2 === 0;
+    animateTower?.(t);
   };
 }

@@ -38,6 +38,20 @@ export function selectAirport(target: boolean | AirportCode): void {
 const kixNames = { '32L': '06L', '32R': '06R', '14L': '24L', '14R': '24R' };
 const fukNames = { '32L': '34L', '32R': '34R', '14L': '16L', '14R': '16R' };
 export const designator = (key: Strip): string => (kix ? kixNames[key] : fuk ? fukNames[key] : key);
+export const kixApronPads: XY[][] = [
+  [
+    [2210, 1770],
+    [4140, 1770],
+    [4140, 1936],
+    [2210, 1936],
+  ],
+  [
+    [840, 1785],
+    [1860, 1785],
+    [1860, 1936],
+    [840, 1936],
+  ],
+];
 export const kixRunways: Record<Strip, Runway> = {
   '32L': { start: 0, length: 4000, width: 60, z: 0, endName: '24R', touchdown: 320, direction: 1 },
   '14R': {

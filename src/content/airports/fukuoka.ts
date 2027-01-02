@@ -2,6 +2,21 @@ import type { Day, Runway, Strip } from './rjoo';
 import type { XY } from './types';
 import gates from './rjff-gates.json';
 
+export const fukApronPads: XY[][] = [
+  [
+    [1560, 380],
+    [2960, 380],
+    [2960, 615],
+    [1560, 615],
+  ],
+  [
+    [1290, -305],
+    [2130, -305],
+    [2130, -145],
+    [1290, -145],
+  ],
+];
+
 /**
  * Fukuoka Airport (RJFF / FUK) — dual closely-spaced parallel runways:
  * - Physical '32L' -> 34L / 16R (West runway, 2,500m × 60m, z = 0, x = 292..2792)

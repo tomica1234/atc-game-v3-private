@@ -3,7 +3,7 @@ import { curtainWall, galleryRoof } from './materials';
 import { jetways } from './jetbridge';
 import { streetLights } from './illumination';
 import type { Tower } from './operations';
-import { kixSpots } from '../content/airports/kansai';
+import { kixApronPads, kixSpots } from '../content/airports/kansai';
 import { Instances, seeded, Signage, Surface, texture } from './geometry';
 import { distance, lerp, tower, type Airport, type XY } from './itami';
 
@@ -24,20 +24,7 @@ export async function loadLayout(): Promise<Airport> {
     [x - 6, z],
   ]);
   // Concrete apron pads along Terminal 1, International Cargo, and Terminal 2.
-  data.apron.push(
-    [
-      [2210, 1770],
-      [4140, 1770],
-      [4140, 1936],
-      [2210, 1936],
-    ],
-    [
-      [840, 1785],
-      [1860, 1785],
-      [1860, 1936],
-      [840, 1936],
-    ],
-  );
+  data.apron.push(...kixApronPads);
   return data;
 }
 
