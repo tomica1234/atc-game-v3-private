@@ -569,72 +569,120 @@ def fukuoka(scene, m):
 
 def haneda(scene, m):
     footprints = survey_buildings("rjtt")
+    # P2 Haneda: distinct architectural profiles for T1 (Big Bird), T2 (ANA blue-glass vault),
+    # and T3 (graceful sweeping wing vault — removing artificial washboard cosine ripples —
+    # plus grounded double-deck curb canopies and enclosed pedestrian skybridges to Garden & P1..P5).
     roofs = {
-        "Terminal 1": lambda x, z: 12.2 + 13.6 * bump(z, 424, 550) * dome(x - 0.57 * z, -1288, 88),
-        "Terminal 2": lambda x, z: 14.1 + 16.4 * bump(z, 205, 485) * dome(x - 0.60 * z, -767, 79),
-        "Terminal 3": lambda x, z: 12.9 + 12.0 * dome(z, 862, 141) * dome(x, -2430, 182)
-                      + 2.8 * bump(z, 875, 172) * (0.5 + 0.5 * cos(x * pi / 11.3)),
+        "Terminal 1": lambda x, z: 12.6 + 14.2 * bump(z, 424, 540) * dome(x - 0.57 * z, -1288, 86),
+        "Terminal 2": lambda x, z: 14.2 + 17.0 * bump(z, 205, 475) * dome(x - 0.60 * z, -767, 78),
+        "Terminal 3": lambda x, z: 13.0 + 13.2 * dome(z, 862, 140) * dome(x, -2430, 180)
+                      + 2.4 * bump(z, 860, 120) * dome(x, -2430, 95),
     }
     styles = {
-        "Terminal 1": Facade(bay=5.1, glass=0.66, fascia=1.8, overhang=1.15),
-        "Terminal 2": Facade(bay=4.55, glass=0.85, fascia=0.91, overhang=1.22),
-        "Terminal 3": Facade(bay=5.5, glass=0.78, fascia=1.45, overhang=1.6),
+        "Terminal 1": Facade(
+            bay=5.4, floor=4.4, glass=0.68, fascia=1.65, overhang=1.35,
+            uniform_glass=True, fascia_mat="panel",
+        ),
+        "Terminal 2": Facade(
+            bay=4.9, floor=4.5, glass=0.84, fascia=1.05, overhang=1.55,
+            uniform_glass=True, glass_mat="glass_clear", fascia_mat="panel",
+        ),
+        "Terminal 3": Facade(
+            bay=5.6, floor=4.5, glass=0.80, fascia=1.45, overhang=1.95,
+            uniform_glass=True, glass_mat="glass_clear", fascia_mat="panel",
+        ),
     }
-    terminal_shapes = []
+    by_name = {}
     for entry, shape in footprints:
         name, usage = entry["name"], entry["use"]
+        by_name[name] = shape
         point = shape.centroid
         if usage == "terminal":
-            terminal_shapes.append(shape)
             if name == "Terminal 3":
-                skyline = [rectangle(x, 860, 3.3, 112) for x in range(-2522, -2330, 16)]
+                # Sweeping clean skylight bands across the continuous graceful T3 wing roof
+                skyline = [rectangle(x, 860, 4.2, 108) for x in range(-2514, -2338, 22)]
             else:
                 terminal2 = name == "Terminal 2"
                 x, z = (-638, 215) if terminal2 else (-1049, 420)
-                ridge = LineString([(x - 111, z - 185), (x + 111, z + 185)]).buffer(4 if terminal2 else 3)
+                ridge = LineString([(x - 118, z - 196), (x + 118, z + 196)]).buffer(4.8 if terminal2 else 3.6)
                 skyline = [ridge]
             plaques = {
-                "Terminal 1": ((-1228, 114), "TERMINAL 1", 23),
-                "Terminal 2": ((-573, 244), "TERMINAL 2", 24),
-                "Terminal 3": ((-2528, 913), "HANEDA TERMINAL 3", 31),
+                "Terminal 1": ((-1228, 114), "TERMINAL 1", 25),
+                "Terminal 2": ((-573, 244), "TERMINAL 2", 26),
+                "Terminal 3": ((-2528, 913), "HANEDA TERMINAL 3", 34),
             }
-            building(scene, m, name, shape, roofs[name], style=styles[name], skyline=skyline, plaque=plaques[name])
+            building(
+                scene, m, name, shape, roofs[name], style=styles[name],
+                skyline=skyline, hvac=(name != "Terminal 3"), plaque=plaques[name],
+            )
         elif usage == "parking":
             floors = int(entry["levels"])
             parking(scene, m, name, shape, floors, min(entry.get("height", 3.45 * floors), 37))
         elif usage == "tower":
             if "legacy" in name:
-                building(scene, m, "Haneda operations block", shape, flat(18.8), style=Facade(glass=0.62))
+                building(
+                    scene, m, "Haneda operations block", shape, flat(18.8),
+                    style=Facade(bay=5.2, glass=0.64, uniform_glass=True, fascia_mat="panel"),
+                )
             else:
                 tower(scene, m, name, point.x, point.y, 113, 7.3, 11.8, 12)
         elif usage == "hotel":
             garden = Mesh()
-            envelope(garden, m, shape, flat(12.8), Facade(bay=5.6, glass=0.72))
+            podium_style = Facade(bay=5.8, floor=4.4, glass=0.74, overhang=1.05,
+                                  uniform_glass=True, glass_mat="glass_clear", fascia_mat="panel")
+            tower_style = Facade(bay=4.4, floor=3.6, glass=0.58, overhang=0.65,
+                                 uniform_glass=True, fascia_mat="panel")
+            envelope(garden, m, shape, flat(12.8), podium_style)
             hotels = [shape.intersection(rectangle(-2780, 983, 110, 128)).buffer(-4.0),
                       shape.intersection(rectangle(-2695, 970, 89, 142)).buffer(-3.2)]
             for i, hotel in enumerate(hotels):
-                envelope(garden, m, hotel, flat(38.6 - 7 * i), Facade(bay=3.8, floor=3.55, glass=0.52), ground=12.8)
+                envelope(garden, m, hotel, flat(38.6 - 7 * i), tower_style, ground=12.8)
                 if not hotel.is_empty:
-                    plant(garden, m, hotel, flat(38.6 - 7 * i), stride=25, spacing=18)
+                    plant(garden, m, hotel, flat(38.6 - 7 * i), stride=32, spacing=22)
             scene.object(name, garden)
         else:
             y = 17.7 if usage == "hangar" else 11.4
-            building(scene, m, name, shape, flat(y), style=Facade(bay=8.7, glass=0.25))
-    gates = []
-    for z in range(-325, 880, 39):
-        gates.append(((-1332 + 0.55 * z, z), (-0.87, 0.49)))
-    for z in range(-544, 632, 41):
-        gates.append(((-669 + 0.57 * z, z), (0.85, -0.52)))
-    for z in range(399, 584, 34):
-        start = -2398 - (z - 400) * 1.74
-        gates.extend((((start - 9, z), (-1, -0.2)), ((start + 78, z), (0.92, 0.38))))
-    for z in range(975, 1224, 35):
-        gates.append(((-2280 + 0.51 * (z - 1000) + 31, z), (0.94, 0.34)))
-    bridges(scene, m, gate_rows(union_all(terminal_shapes), gates))
+            building(
+                scene, m, name, shape, flat(y),
+                style=Facade(bay=8.8, glass=0.26, uniform_glass=True, fascia_mat="panel"),
+            )
+
+    # Anchor each terminal's boarding bridges strictly to its own footprint to avoid cross-wall picks
+    bridge_paths = []
+    if "Terminal 1" in by_name:
+        t1_gates = [((-1332 + 0.55 * z, z), (-0.87, 0.49)) for z in range(-325, 880, 42)]
+        bridge_paths.extend(gate_rows(by_name["Terminal 1"], t1_gates))
+    if "Terminal 2" in by_name:
+        t2_gates = [((-669 + 0.57 * z, z), (0.85, -0.52)) for z in range(-544, 632, 42)]
+        bridge_paths.extend(gate_rows(by_name["Terminal 2"], t2_gates))
+    if "Terminal 3" in by_name:
+        t3_gates = []
+        for z in range(399, 584, 36):
+            start = -2398 - (z - 400) * 1.74
+            t3_gates.extend((((start - 9, z), (-1, -0.2)), ((start + 78, z), (0.92, 0.38))))
+        for z in range(975, 1224, 36):
+            t3_gates.append(((-2280 + 0.51 * (z - 1000) + 31, z), (0.94, 0.34)))
+        bridge_paths.extend(gate_rows(by_name["Terminal 3"], t3_gates))
+    bridges(scene, m, bridge_paths)
+
+    # Grounded T3 landside curb canopies + enclosed glass pedestrian skybridges linking T3↔Garden/P5,
+    # T1↔P1/P2, and T2↔P3/P4 (eliminating floating mid-air canopy segments).
     aprons = Mesh()
-    canopy(aprons, m, [(-2555, 829), (-2510, 914), (-2475, 974), (-2451, 1017)], 12.5, 9.3)
-    canopy(aprons, m, [(-2640, 966), (-2590, 951), (-2537, 930)], 8.8, 10.5, base=6.9)
+    pitched_canopy(aprons, m, [(-2554, 832), (-2510, 912), (-2475, 974), (-2452, 1016)], 13.0, 5.4, 7.2, pitch_dir=-1)
+    for src, dst, w, fy in (
+        ("Terminal 3", "Haneda Airport Garden", 11.0, 6.4),
+        ("Terminal 3", "Parking P5", 9.0, 6.2),
+        ("Terminal 1", "Parking P1", 8.5, 6.0),
+        ("Terminal 1", "Parking P2", 8.5, 6.0),
+        ("Terminal 2", "Parking P3", 8.5, 6.0),
+        ("Terminal 2", "Parking P4", 8.5, 6.0),
+    ):
+        if src in by_name and dst in by_name:
+            pa, pb = nearest_points(by_name[src].boundary, by_name[dst].boundary)
+            if 8.0 < pa.distance(pb) < 160.0:
+                skybridge(aprons, m, (pa.x, pa.y), (pb.x, pb.y), w, fy, 4.3)
     scene.object("Haneda Terminal 3 landside canopies", aprons)
+
     forecourt(scene, m, [box(-2866, 800, -2464, 1090), box(-1104, -40, -614, 624)], [
         (19, [(-2843, 1068), (-2710, 1059), (-2567, 1021), (-2525, 956), (-2593, 821)]),
         (13, [(-1046, 52), (-993, 166), (-908, 306), (-795, 483), (-737, 540)]),
