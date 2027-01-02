@@ -691,35 +691,99 @@ def haneda(scene, m):
 
 def naha(scene, m):
     footprints = survey_buildings("roah")
-    terminal_shapes = []
+    by_name = {}
+    # P2 Naha: differentiate Domestic Atrium (+ smooth wrap-around rounded piers & observation deck),
+    # Yuina Terminal Connector (stepped glazed retail link), and International Tropical Wave Hall,
+    # plus grounded pitched landside canopies and enclosed skybridges linking P1/P2/P3 garages.
     for entry, shape in footprints:
         name, usage = entry["name"], entry["use"]
+        by_name[name] = shape
         point = shape.centroid
         if usage == "terminal":
-            terminal_shapes.append(shape)
-            center = -1732 if "Domestic" in name else -2200 if "International" in name else -1982
-            radius = 132 if "connector" not in name else 78
-
-            def roof(x, z):
-                hall = 6.9 * dome(x, 1768, 64) * dome(z, center, radius)
-                return 10.9 + hall + 3.3 * dome(x, 1758, 65)
-
-            skylight = rectangle(1765, center, 11, radius * 1.4)
-            plaque = ((1807, -1743), "NAHA AIRPORT", 23) if "Domestic" in name else None
-            building(scene, m, name, shape, roof, skyline=(skylight,), plaque=plaque,
-                     style=Facade(bay=4.7, glass=0.69, fascia=1.4, overhang=1.38))
+            if "Domestic" in name:
+                dom_mesh = Mesh()
+                # Split rounded airside finger piers (x < 1720) from main Domestic Hall (x >= 1718)
+                # so the semicircular pier tips use tight bay spacing for continuous smooth glazing!
+                pier_style = Facade(
+                    bay=3.8, floor=4.4, glass=0.78, base=0.80, fin=0.26, fascia=1.15, overhang=1.45,
+                    uniform_glass=True, louver_band=False, glass_mat="glass_clear", fascia_mat="panel",
+                )
+                hall_style = Facade(
+                    bay=4.6, floor=4.5, glass=0.72, base=0.80, fin=0.32, fascia=1.45, overhang=1.75,
+                    uniform_glass=True, louver_band=False, glass_mat="glass_clear", fascia_mat="panel",
+                )
+                piers_part = shape.intersection(box(1555, -1915, 1720.5, -1530))
+                hall_part = shape.intersection(box(1719.5, -1915, 1825, -1530))
+                envelope(dom_mesh, m, piers_part, flat(11.4), pier_style)
+                dom_roof = lambda x, z: 12.6 + 8.4 * dome(x, 1770, 56) * dome(z, -1732, 134)
+                dom_skylight = (rectangle(1768, -1732, 13, 185),)
+                envelope(dom_mesh, m, hall_part, dom_roof, hall_style, skyline=dom_skylight)
+                # Compact screened rooftop equipment units on both rounded finger piers
+                screened_penthouse(dom_mesh, m, 1645, -1877, 26, 9, 11.4, 1.5)
+                screened_penthouse(dom_mesh, m, 1645, -1564, 26, 9, 11.4, 1.5)
+                # Raised 'NAHA AIRPORT' rooftop sign facing airside (-X) and landside (+X)
+                rooftop_truss_sign(scene, dom_mesh, 1722, -1732, 13.8, "NAHA AIRPORT", 32, 2.8, tangent=(0, 1))
+                rooftop_truss_sign(scene, dom_mesh, 1810, -1732, 13.8, "NAHA AIRPORT", 32, 2.8, tangent=(0, -1))
+                scene.object(name, dom_mesh)
+            elif "connector" in name:
+                # Yuina Inter-Terminal Connector: distinct stepped glazed shopping/check-in pavilion
+                conn_roof = lambda x, z: 11.6 + 4.8 * dome(x, 1766, 38) * dome(z, -1992, 86)
+                conn_skylight = (rectangle(1766, -1992, 10, 128),)
+                building(
+                    scene, m, name, shape, conn_roof, skyline=conn_skylight,
+                    style=Facade(bay=4.4, floor=4.4, glass=0.82, fascia=1.15, overhang=1.45,
+                                 uniform_glass=True, glass_mat="glass_clear", fascia_mat="panel"),
+                    hvac=False,
+                )
+            else:
+                # Naha International Terminal: sweeping tropical cantilevered wave roof & deep eaves
+                intl_mesh = Mesh()
+                intl_roof = lambda x, z: 11.8 + 8.0 * dome(x, 1756, 52) * dome(z, -2195, 118)
+                intl_skylight = (rectangle(1756, -2195, 12, 160),)
+                envelope(
+                    intl_mesh, m, shape, intl_roof,
+                    Facade(bay=4.6, floor=4.5, glass=0.78, fascia=1.55, overhang=2.10,
+                           uniform_glass=True, glass_mat="glass_clear", fascia_mat="panel"),
+                    skyline=intl_skylight,
+                )
+                rooftop_truss_sign(scene, intl_mesh, 1791, -2195, 13.6, "INTERNATIONAL", 28, 2.6, tangent=(0, -1))
+                scene.object(name, intl_mesh)
         elif usage == "parking":
             parking(scene, m, name, shape, 3, 10.25)
         else:
             tower(scene, m, name, point.x, point.y, 64, 8.1, 10.4)
-    gates = [((1722, z), (-1, 0)) for z in range(-2295, -1560, 41)]
-    for x in (1589, 1620, 1654, 1690):
-        gates.extend((((x, -1908), (0, -1)), ((x, -1847), (0, 1)),
-                      ((x, -1597), (0, -1)), ((x, -1531), (0, 1))))
-    bridges(scene, m, gate_rows(union_all(terminal_shapes), gates))
+
+    # Anchor boarding bridges per terminal footprint & along both rounded finger piers
+    bridge_paths = []
+    if "Naha Domestic Terminal" in by_name:
+        dom_s = by_name["Naha Domestic Terminal"]
+        dom_gates = [((1722, z), (-1, 0)) for z in range(-1830, -1610, 42)]
+        for x in (1592, 1624, 1656, 1690):
+            dom_gates.extend((((x, -1908), (0, -1)), ((x, -1847), (0, 1)),
+                              ((x, -1597), (0, -1)), ((x, -1531), (0, 1))))
+        bridge_paths.extend(gate_rows(dom_s, dom_gates))
+    if "Naha terminal connector" in by_name:
+        conn_gates = [((1726, z), (-1, 0)) for z in range(-2050, -1920, 44)]
+        bridge_paths.extend(gate_rows(by_name["Naha terminal connector"], conn_gates))
+    if "Naha International Terminal" in by_name:
+        intl_gates = [((1716, z), (-1, 0)) for z in range(-2295, -2085, 44)]
+        bridge_paths.extend(gate_rows(by_name["Naha International Terminal"], intl_gates))
+    bridges(scene, m, bridge_paths)
+
+    # Grounded pitched landside entrance canopies + enclosed glass pedestrian skybridges to P1/P2/P3
     plaza = Mesh()
-    canopy(plaza, m, [(1818, -2236), (1818, -2110), (1825, -1898), (1835, -1585)], 9.8, 7.3)
+    pitched_canopy(plaza, m, [(1802, -2255), (1806, -2100), (1814, -1898), (1822, -1575)], 11.2, 5.0, 6.8, pitch_dir=1)
+    for src, dst in (
+        ("Naha Domestic Terminal", "Parking P2"),
+        ("Naha Domestic Terminal", "Parking P1"),
+        ("Naha terminal connector", "Parking P3"),
+    ):
+        if src in by_name and dst in by_name:
+            pa, pb = nearest_points(by_name[src].boundary, by_name[dst].boundary)
+            if 6.0 < pa.distance(pb) < 90.0:
+                skybridge(plaza, m, (pa.x, pa.y), (pb.x, pb.y), 8.2, 5.4, 4.1)
     scene.object("Naha entrance canopy", plaza)
+
     forecourt(scene, m, [box(1736, -2275, 1907, -1539)], [
         (16, [(1806, -2260), (1813, -2070), (1819, -1880), (1828, -1680), (1836, -1535)]),
         (9, [(1899, -2055), (1905, -1852), (1914, -1690), (1914, -1558)]),
