@@ -94,6 +94,14 @@ const wheelWellMesh = /^(lhww|rhww)$/i;
 const retractedWheelName = 'retracted-wheel';
 const noseGearBayCoverName = 'nose-gear-bay-cover';
 const sourceGear = /^gear_\d+/i;
+const cockpitGlassMesh = /cockpit|windshield|windscreen|glass_front/i;
+
+const GLAZING_MATERIALS: Partial<Record<Aircraft, string>> = {
+  A320: 'Glass_002',
+  B738: 'windows',
+  DH8D: 'windows_000',
+  E170: 'ac3dmat0',
+};
 
 interface RetractedWheelPlacement {
   cx?: number;
@@ -244,17 +252,44 @@ function attachExposedWheelWells(
   }
 }
 
+/** Seal transparent cockpit and cabin glazing so exterior models without interiors do not show through. */
+export function finishGlazing(airframe: T.Object3D, type: Aircraft): void {
+  const targetMaterial = GLAZING_MATERIALS[type];
+  airframe.traverse((node) => {
+    if (!materialMesh(node)) return;
+    if (type === 'B788' && node.name === 'windows-light') {
+      node.visible = false;
+      return;
+    }
+    const cockpitGlass = cockpitGlassMesh.test(node.name);
+    const finish = (material: T.Material): T.Material => {
+      if (!material.transparent || (!cockpitGlass && material.name !== targetMaterial)) {
+        return material;
+      }
+      const glass = material.clone();
+      if ('color' in glass) (glass as T.Material & { color: T.Color }).color.setHex(0x283642);
+      if ('roughness' in glass) (glass as T.Material & { roughness: number }).roughness = 0.28;
+      if ('metalness' in glass) (glass as T.Material & { metalness: number }).metalness = 0.14;
+      glass.opacity = 1;
+      glass.transparent = false;
+      glass.side = T.DoubleSide;
+      glass.depthWrite = true;
+      glass.needsUpdate = true;
+      return glass;
+    };
+    node.material = Array.isArray(node.material)
+      ? node.material.map(finish)
+      : finish(node.material);
+  });
+}
+
 async function load(type: Aircraft, entry: PreviewModel): Promise<T.Group> {
   const response = await fetch(`${preview}${entry.file}?v=${entry.bytes}`);
   if (!response.ok) throw new Error(`Could not load ${type}: ${response.status}`);
   const data = await response.arrayBuffer();
   if (data.byteLength !== entry.bytes) throw new Error(`Invalid model size for ${type}`);
   const { scene: source } = await loader.parseAsync(upgradeLegacyGlb(data), '');
-  if (type === 'B788') {
-    source.traverse((node) => {
-      if (node.name === 'windows-light') node.visible = false;
-    });
-  }
+  finishGlazing(source, type);
   if (type === 'B77W' || type === 'A320') {
     const fallbackSlot = type === 'B77W' ? '77W-tex' : 'image1';
     source.traverse((node) => {

@@ -6,7 +6,11 @@ import { speakCallsign } from '../../src/core/radio/phraseology';
 import { computeScoreBreakdown } from '../../src/tower/achievements';
 import { pose } from '../../src/tower/itami';
 import { Tower, days, timing } from '../../src/tower/operations';
-import { liveryForCallsign, viewerAircraftParts } from '../../src/tower/real-aircraft';
+import {
+  finishGlazing,
+  liveryForCallsign,
+  viewerAircraftParts,
+} from '../../src/tower/real-aircraft';
 
 afterEach(() => {
   selectAirport('ITM');
@@ -68,6 +72,41 @@ describe('Airbus A320 & Japan/Korea/Asia LCC livery and telephony suite', () => 
     root.add(leftWell, rightWell);
     const parts = viewerAircraftParts(root);
     expect(parts.retractedWheels).toHaveLength(2);
+  });
+
+  test('seals transparent cockpit and cabin glazing into opaque depth-writing glass across B738/A320/DH8D/E170', () => {
+    for (const [type, matName] of [
+      ['B738', 'windows'],
+      ['A320', 'Glass_002'],
+      ['DH8D', 'windows_000'],
+      ['E170', 'ac3dmat0'],
+    ] as const) {
+      const root = new T.Group();
+      const glassMat = new T.MeshStandardMaterial({
+        name: matName,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+      });
+      const lampMat = new T.MeshStandardMaterial({
+        name: 'Material_003',
+        transparent: true,
+        opacity: 0.77,
+        depthWrite: false,
+      });
+      const winMesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), glassMat);
+      const lampMesh = new T.Mesh(new T.BoxGeometry(1, 1, 1), lampMat);
+      root.add(winMesh, lampMesh);
+
+      finishGlazing(root, type);
+
+      const sealed = winMesh.material;
+      expect(sealed.transparent).toBe(false);
+      expect(sealed.opacity).toBe(1);
+      expect(sealed.depthWrite).toBe(true);
+      expect(sealed.side).toBe(T.DoubleSide);
+      expect(lampMesh.material.transparent).toBe(true);
+    }
   });
 });
 

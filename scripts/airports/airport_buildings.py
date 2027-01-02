@@ -35,19 +35,40 @@ def roof_texture():
     return texture
 
 
+def deck_wood_texture():
+    """Warm timber planks with subtle tone variation and longitudinal seams for La Sora deck."""
+    texture = Image.new("RGB", (256, 256), (168, 126, 86))
+    draw = ImageDraw.Draw(texture)
+    tones = [
+        (171, 129, 88), (161, 120, 81), (176, 134, 93), (156, 115, 77),
+        (168, 127, 87), (163, 121, 82), (174, 132, 91), (159, 118, 79),
+    ]
+    for i, y in enumerate(range(0, 256, 16)):
+        c = tones[i % len(tones)]
+        draw.rectangle((0, y, 255, y + 14), c)
+        draw.line((0, y + 15, 255, y + 15), (108, 78, 52), 1)
+        butt = (i * 73 + 37) % 240 + 8
+        draw.line((butt, y, butt, y + 15), (118, 86, 58), 1)
+    return texture
+
+
 def make_materials(scene, palette):
     plaster, trim, dark_glass, glass, roof = palette
     mat = scene.material
     return {
         "wall": mat("Wall panels", plaster),
+        "panel": mat("Bright architectural fascia", "d8dad5", 0.52, 0.14),
         "trim": mat("Satin aluminum frame", trim, 0.44, 0.26),
         "concrete": mat("Exposed base and concrete slabs", "92928a"),
-        "soffit": mat("Recessed soffit", "535b61"),
+        "soffit": mat("Recessed soffit", "4c545b"),
         "post": mat("Painted steel", "cfd6d8", 0.52, 0.14),
-        "glass": mat("Blue curtain glazing", glass, 0.26, 0.18),
+        "pergola": mat("Dark bronze architectural steel", "31373e", 0.48, 0.22),
+        "glass": mat("Blue curtain glazing", glass, 0.24, 0.20),
+        "glass_clear": mat("Observation lounge glazing", "7b9dae", 0.20, 0.22),
         "shade": mat("Recessed tinted glazing", dark_glass, 0.34, 0.16),
-        "opaque": mat("Spandrel and louvers", "57646a", 0.59),
+        "opaque": mat("Spandrel and louvers", "536068", 0.58),
         "roof": mat("Standing seam roof", roof, 0.5, 0.18, roof_texture()),
+        "deck_wood": mat("Observation deck timber", "ffffff", 0.78, 0.02, deck_wood_texture()),
         "skylight": mat("Roof glazing", "425c68", 0.3, 0.19),
         "solar": mat("Photovoltaic cells", "263c59", 0.43, 0.14),
         "yellow": mat("Airside equipment paint", "d1ae54"),
@@ -55,8 +76,10 @@ def make_materials(scene, palette):
         "pavement": mat("Terminal forecourt concrete", "9a9c97"),
         "asphalt": mat("Forecourt asphalt", "666c70"),
         "paint": mat("White line paint", "dcded4"),
-        "wood": mat("Terrace canopy slats", "a68c71"),
-        "plant": mat("Terrace planting", "697550"),
+        "wood": mat("Terrace canopy slats", "a68462", 0.76),
+        "plant": mat("Terrace planting", "5c7347", 0.85),
+        "turf": mat("Rooftop plaza lawn", "547a49", 0.90),
+        "water": mat("Splash pad water", "4c8ca8", 0.18, 0.12),
         "beacon": mat("Obstruction light", "d32020", light="8c0e05"),
     }
 
@@ -70,6 +93,12 @@ class Facade:
     fin: float = 0.28
     fascia: float = 1.15
     overhang: float = 0.8
+    uniform_glass: bool = False
+    ground_service: bool = False
+    louver_band: bool = False
+    parapet: float = 0.0
+    glass_mat: str = "glass"
+    fascia_mat: str = "trim"
 
 
 def edge_bays(a, b, spacing, grid=()):
@@ -113,16 +142,26 @@ def envelope(mesh, m, outline, height, style=Facade(), ground=0, skyline=()):
         roof = footprint.buffer(style.overhang, join_style="mitre", mitre_limit=1.5)
         grid = grid_of(roof, 9.5)
         surface(mesh, m["roof"], roof, height, grid)
+        eave_drop = 0.52 if style.parapet > 0 else 0.48
+        fascia_m = m[style.fascia_mat]
         for ring in (roof.exterior, *roof.interiors):
             for a, b in pairwise(ring.coords):
-                for x, z, _ in edge_bays(a, b, 9.5, grid):
+                for x, z, tangent in edge_bays(a, b, 9.5, grid):
                     y, yy = height(*x), height(*z)
-                    mesh.wall(m["trim"], x, z, y - 0.48, yy - 0.48, y, yy)
+                    mesh.wall(fascia_m, x, z, y - eave_drop, yy - eave_drop, y, yy)
+                    if style.parapet > 0:
+                        px, pz = (x[0] + z[0]) / 2, (x[1] + z[1]) / 2
+                        seg_len = hypot(z[0] - x[0], z[1] - x[1])
+                        nx, nz = -tangent[1], tangent[0]
+                        mesh.box(fascia_m, px + nx * 0.22, pz + nz * 0.22, seg_len + 0.04, 0.44,
+                                 min(y, yy), style.parapet, tangent)
+                        mesh.box(m["trim"], px + nx * 0.22, pz + nz * 0.22, seg_len + 0.08, 0.50,
+                                 min(y, yy) + style.parapet, 0.09, tangent)
         # Reverse the roof normal on the underside of the overhang.
         if style.overhang:
             for part in polygons(roof.difference(footprint)):
                 for tri in constrained_delaunay_triangles(part).geoms:
-                    mesh.face(m["soffit"], [(x, height(x, z) - 0.48, z) for x, z in list(orient(tri).exterior.coords)[:3]])
+                    mesh.face(m["soffit"], [(x, height(x, z) - eave_drop, z) for x, z in list(orient(tri).exterior.coords)[:3]])
         for ring in (footprint.exterior, *footprint.interiors):
             for a, b in pairwise(ring.coords):
                 for i, (left, right, tangent) in enumerate(edge_bays(a, b, style.bay)):
@@ -144,26 +183,59 @@ def facade_bay(mesh, m, a, b, tangent, height, ground, style, index):
     count = max(1, round((top - start) / style.floor))
     step = (top - start) / count
     left, right = (a[0] + tangent[0] * 0.14, a[1] + tangent[1] * 0.14), (b[0] - tangent[0] * 0.14, b[1] - tangent[1] * 0.14)
+    inset = 0.24 if style.uniform_glass else 0.13
 
     def inside(p):
-        return p[0] - degrees[0] * 0.13, p[1] - degrees[1] * 0.13
+        return p[0] - degrees[0] * inset, p[1] - degrees[1] * inset
 
+    cx, cz = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
     for level in range(count):
         floor = start + level * step
+        if style.ground_service and level == 0 and count >= 2:
+            # 1F airside/landside concrete service level with recessed dark bays and sturdy piers
+            bay_top = floor + step * 0.72
+            mesh.wall(m["wall"], a, b, bay_top, bay_top, floor + step, floor + step)
+            if index % 3 == 1:
+                mesh.wall(m["trim"], a, left, floor, floor, bay_top, bay_top)
+                mesh.wall(m["trim"], right, b, floor, floor, bay_top, bay_top)
+                mesh.wall(m["soffit"], inside(left), inside(right), floor, floor, bay_top, bay_top)
+                mesh.box(m["opaque"], cx, cz, length - 0.36, 0.18, floor + 0.08, bay_top - floor - 0.16, tangent)
+            else:
+                mesh.wall(m["concrete"], a, b, floor, floor, bay_top, bay_top)
+                if index % 3 == 0:
+                    mesh.box(m["wall"], cx, cz, 0.62, 0.42, floor, step, tangent)
+            # Projecting 2F concrete/aluminum transfer slab band
+            mesh.box(m[style.fascia_mat], cx + degrees[0] * 0.18, cz + degrees[1] * 0.18,
+                     length + 0.04, 0.46, floor + step - 0.34, 0.42, tangent)
+            continue
         ledge = floor + step * ((1 - style.glass) * 0.64)
         lintel = ledge + step * style.glass
         mesh.wall(m["wall"], a, b, floor, floor, ledge, ledge)
         mesh.wall(m["wall"], a, b, lintel, lintel, floor + step, floor + step)
         mesh.wall(m["trim"], a, left, ledge, ledge, lintel, lintel)
         mesh.wall(m["trim"], right, b, ledge, ledge, lintel, lintel)
-        glazing = m["shade" if (index + level * 3) % 7 in (3, 6) else "glass"]
+        if style.uniform_glass:
+            glazing = m[style.glass_mat]
+        else:
+            glazing = m["shade" if (index + level * 3) % 7 in (3, 6) else style.glass_mat]
         mesh.wall(glazing, inside(left), inside(right), ledge, ledge, lintel, lintel)
-        cx, cz = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
-        mesh.box(m["post"], cx, cz, 0.11, 0.24, ledge, lintel - ledge, tangent)
+        # Window mullion and transom bar
+        mullion_mat = m["pergola"] if style.uniform_glass else m["post"]
+        mesh.box(mullion_mat, cx, cz, 0.10, 0.24, ledge, lintel - ledge, tangent)
         mesh.box(m["trim"], cx, cz, length - 0.24, 0.24, lintel - 0.13, 0.15, tangent)
-    mesh.wall(m["trim"], a, b, top, top, y, yy)
-    cx, cz = a[0] + tangent[0] * 0.09, a[1] + tangent[1] * 0.09
-    mesh.box(m["post"], cx, cz, 0.17, style.fin, start, top - start, tangent)
+        if style.louver_band:
+            # Projecting modernist horizontal spandrel ledge + shadow reveal at each upper floor
+            mesh.box(m[style.fascia_mat], cx + degrees[0] * 0.20, cz + degrees[1] * 0.20,
+                     length + 0.04, 0.42, floor + step - 0.30, 0.36, tangent)
+            mesh.box(m["soffit"], cx + degrees[0] * 0.16, cz + degrees[1] * 0.16,
+                     length + 0.02, 0.34, floor + step - 0.38, 0.09, tangent)
+            if level >= 1:
+                # Slim mid-window horizontal aluminum transom bar
+                mesh.box(m["trim"], cx - degrees[0] * 0.04, cz - degrees[1] * 0.04,
+                         length - 0.28, 0.12, (ledge + lintel) * 0.5, 0.09, tangent)
+    mesh.wall(m[style.fascia_mat], a, b, top, top, y, yy)
+    fx, fz = a[0] + tangent[0] * 0.09, a[1] + tangent[1] * 0.09
+    mesh.box(m["post"], fx, fz, 0.17, style.fin, start, top - start, tangent)
 
 
 def skylights(mesh, m, outline, height):
@@ -351,3 +423,217 @@ def sign(scene, mesh, x, z, y, text, width, tangent=(1, 0)):
     b = (x + tangent[0] * width / 2, z + tangent[1] * width / 2)
     mesh.wall(material, a, b, y, y, y + width / 6, y + width / 6,
               [(1, 1), (1, 0), (0, 0), (0, 1)])
+
+
+def rooftop_truss_sign(scene, mesh, x, z, y, text, width, height=3.2, tangent=(1, 0)):
+    """Raised rooftop fascia sign with white steel truss backing (Itami La Sora style)."""
+    image = Image.new("RGB", (1024, 128), "#f4f7fa")
+    draw = ImageDraw.Draw(image)
+    font = ImageFont.load_default(size=min(56, round(1020 / max(1, len(text)))))
+    draw.rectangle((4, 4, 1019, 123), outline="#9ba7b4", width=5)
+    draw.line((12, 14, 1011, 14), fill="#1b4d89", width=3)
+    draw.line((12, 113, 1011, 113), fill="#1b4d89", width=3)
+    draw.text((512, 65), text, font=font, fill="#0e3a6e", anchor="mm",
+              stroke_width=2, stroke_fill="#0e3a6e")
+    material = scene.material(f"Rooftop {text}", "ffffff", image=image, light="182838")
+    tx, tz = tangent
+    nx, nz = -tz, tx  # rear direction (+Z when tangent=(1,0))
+    a = (x - tx * width / 2, z - tz * width / 2)
+    b = (x + tx * width / 2, z + tz * width / 2)
+    # Front face (facing airside -Z when tangent=(1,0))
+    mesh.wall(material, a, b, y, y, y + height, y + height, [(1, 1), (1, 0), (0, 0), (0, 1)])
+    # Crisp structural steel truss frame & rear diagonal struts
+    back_m = next((idx for idx, mat in enumerate(scene.document["materials"]) if mat["name"] == "Painted steel"), None)
+    if back_m is not None:
+        mesh.box(back_m, x + nx * 0.16, z + nz * 0.16, width + 0.5, 0.24, y - 0.16, 0.26, tangent)
+        mesh.box(back_m, x + nx * 0.16, z + nz * 0.16, width + 0.5, 0.24, y + height - 0.08, 0.22, tangent)
+        for s in np.linspace(-width / 2 + 1.2, width / 2 - 1.2, max(4, round(width / 4.2))):
+            px, pz = x + tx * s, z + tz * s
+            mesh.box(back_m, px + nx * 0.22, pz + nz * 0.22, 0.18, 0.18, y - 0.25, height + 0.25, tangent)
+            mesh.box(back_m, px + nx * 0.95, pz + nz * 0.95, 0.14, 1.55, y + height * 0.42, 0.14, tangent)
+
+
+def screened_penthouse(mesh, m, x, z, width, depth, base_y, height=2.6, tangent=(1, 0)):
+    """Louvered rooftop mechanical equipment screen wall with horizontal slats."""
+    mesh.box(m["concrete"], x, z, width + 0.5, depth + 0.5, base_y - 0.1, 0.35, tangent)
+    mesh.box(m["soffit"], x, z, width - 0.6, depth - 0.6, base_y + 0.2, height - 0.4, tangent)
+    tx, tz = tangent
+    for side in (-1, 1):
+        ox, oz = x - tz * side * (depth / 2), z + tx * side * (depth / 2)
+        for k in range(5):
+            ly = base_y + 0.35 + k * (height - 0.55) / 4.2
+            mesh.box(m["trim"], ox, oz, width, 0.12, ly, 0.16, tangent)
+    mesh.box(m["panel"], x, z, width + 0.3, depth + 0.3, base_y + height - 0.16, 0.18, tangent)
+
+
+def observation_deck(mesh, m, x, z, width, depth, y, *, lawn_x=None, pergolas=()):
+    """Itami 'La Sora' style rooftop timber observation deck with angled wire safety fence,
+    shade pergolas, raised planters, and central lawn/splash-pad plaza."""
+    deck_rect = box(x - width / 2, z - depth / 2, x + width / 2, z + depth / 2)
+    # Concrete perimeter curb + textured timber plank decking
+    mesh.box(m["concrete"], x, z, width + 0.6, depth + 0.6, y - 0.32, 0.32)
+    surface(mesh, m["deck_wood"], deck_rect, lambda _x, _z: y + 0.04, grid=grid_of(deck_rect, 12), scale=(6.0, 6.0))
+    # Raised inner promenade step along the 4F pavilion edge (+Z side)
+    prom_d = min(5.4, depth * 0.24)
+    prom_z = z + depth / 2 - prom_d / 2
+    prom_rect = box(x - width / 2 + 1.0, prom_z - prom_d / 2, x + width / 2 - 1.0, prom_z + prom_d / 2)
+    mesh.box(m["concrete"], x, prom_z, width - 1.8, prom_d, y + 0.04, 0.38)
+    surface(mesh, m["deck_wood"], prom_rect, lambda _x, _z: y + 0.44, grid=grid_of(prom_rect, 12), scale=(6.0, 6.0))
+    # Airside angled wire-mesh safety fence (-Z edge) with inward-leaning steel posts & viewing rail
+    fence_z = z - depth / 2 + 0.45
+    mesh.box(m["concrete"], x, fence_z - 0.18, width, 0.42, y, 0.55)
+    for rail_y, rail_dz, rail_t in ((0.95, 0.06, 0.09), (1.55, 0.22, 0.07), (2.25, 0.44, 0.09), (2.85, 0.66, 0.11)):
+        mesh.box(m["post"], x, fence_z + rail_dz, width, rail_t, y + rail_y, rail_t)
+    # Translucent tinted glass windbreak lower band + angled structural posts
+    mesh.box(m["glass_clear"], x, fence_z + 0.14, width - 0.4, 0.06, y + 0.55, 1.05)
+    for xx in np.arange(x - width / 2 + 0.8, x + width / 2, 4.4):
+        mesh.box(m["post"], xx, fence_z + 0.04, 0.13, 0.14, y + 0.45, 1.15)
+        mesh.box(m["post"], xx, fence_z + 0.34, 0.11, 0.14, y + 1.50, 1.40)
+    # End guardrails
+    for end_x in (x - width / 2 + 0.3, x + width / 2 - 0.3):
+        mesh.box(m["post"], end_x, z, 0.16, depth, y + 1.18, 0.10)
+        mesh.box(m["glass_clear"], end_x, z, 0.08, depth - 0.8, y + 0.10, 1.10)
+    # Central green lawn & circular blue splash-pad plaza (ref: north-deck.jpg 2025)
+    if lawn_x is not None:
+        lw, ld = 36.0, min(11.5, depth * 0.44)
+        lz = z - 1.2
+        mesh.box(m["turf"], lawn_x, lz, lw, ld, y + 0.06, 0.10)
+        mesh.box(m["wood"], lawn_x, lz + ld / 2 + 0.5, lw + 1.2, 0.8, y + 0.06, 0.48)
+        mesh.box(m["wood"], lawn_x, lz - ld / 2 - 0.5, lw + 1.2, 0.8, y + 0.06, 0.48)
+        # Octagonal splash-pad / fountain basin
+        r_pad = 3.4
+        pts = [(lawn_x + r_pad * cos(2 * pi * k / 12), lz + r_pad * sin(2 * pi * k / 12)) for k in range(12)]
+        mesh.face(m["water"], [(px, y + 0.19, pz) for px, pz in reversed(pts)])
+        for k in range(12):
+            a, b = pts[k], pts[(k + 1) % 12]
+            mesh.wall(m["concrete"], a, b, y + 0.08, y + 0.08, y + 0.24, y + 0.24)
+    # Dark-frame timber-slat shade pergolas & raised wooden planter beds (ref: south-deck.jpg 2025)
+    for px, pw in pergolas:
+        pz = z - 0.8
+        pd = min(7.2, depth * 0.30)
+        ph = 3.35
+        for sx in (-pw / 2 + 0.8, pw / 2 - 0.8):
+            for sz in (-pd / 2 + 0.6, pd / 2 - 0.6):
+                mesh.box(m["pergola"], px + sx, pz + sz, 0.26, 0.26, y + 0.06, ph)
+        mesh.box(m["pergola"], px, pz, pw, pd, y + ph - 0.12, 0.22)
+        for slat_x in np.arange(px - pw / 2 + 0.6, px + pw / 2 - 0.4, 0.95):
+            mesh.box(m["wood"], slat_x, pz, 0.26, pd - 0.4, y + ph + 0.08, 0.14)
+        # Flanking wooden platform + dark trapezoidal planter + tapered octagonal ornamental tree
+        for side in (-1, 1):
+            bx = px + side * (pw / 2 + 3.4)
+            bz = pz + 1.2
+            if abs(bx - x) < width / 2 - 3:
+                mesh.box(m["wood"], bx, bz, 4.4, 4.0, y + 0.06, 0.46)
+                mesh.box(m["pergola"], bx, bz, 2.5, 2.3, y + 0.50, 0.78)
+                mesh.box(m["wood"], bx, bz, 0.34, 0.34, y + 1.25, 0.95)
+                # Tapered two-tier octagonal tree crown (crisp silhouette from Tower Camera)
+                for y0, y1, r0, r1 in ((y + 1.75, y + 2.75, 1.35, 1.65), (y + 2.75, y + 3.75, 1.65, 0.55)):
+                    lo = [(bx + r0 * cos(2 * pi * k / 8), bz + r0 * sin(2 * pi * k / 8)) for k in range(8)]
+                    hi = [(bx + r1 * cos(2 * pi * k / 8), bz + r1 * sin(2 * pi * k / 8)) for k in range(8)]
+                    for k in range(8):
+                        kn = (k + 1) % 8
+                        mesh.face(m["plant"], [
+                            (lo[k][0], y0, lo[k][1]), (hi[k][0], y1, hi[k][1]),
+                            (hi[kn][0], y1, hi[kn][1]), (lo[kn][0], y0, lo[kn][1]),
+                        ])
+                    mesh.face(m["plant"], [(hx, y1, hz) for hx, hz in reversed(hi)])
+        # Slatted timber viewing bench underneath each pergola facing the apron
+        mesh.box(m["pergola"], px, pz - 1.2, pw * 0.58, 0.75, y + 0.06, 0.40)
+        mesh.box(m["wood"], px, pz - 1.2, pw * 0.62, 0.92, y + 0.46, 0.12)
+        mesh.box(m["wood"], px, pz - 0.72, pw * 0.62, 0.12, y + 0.56, 0.42)
+    # Continuous timber seating benches along the airside observation promenade
+    for bx in np.arange(x - width / 2 + 18, x + width / 2 - 14, 34):
+        if lawn_x is not None and abs(bx - lawn_x) < 22:
+            continue
+        mesh.box(m["pergola"], bx, fence_z + 2.6, 5.2, 0.68, y + 0.06, 0.38)
+        mesh.box(m["wood"], bx, fence_z + 2.6, 5.5, 0.85, y + 0.44, 0.11)
+
+
+def pitched_canopy(mesh, m, spine, width, front_y, back_y, base=0, pitch_dir=1):
+    """Sloped kerbside entrance canopy with tapered rafters, soffit and grounded columns."""
+    for a, b in pairwise(spine):
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        length = hypot(dx, dz)
+        if length < 0.5:
+            continue
+        tangent = (dx / length, dz / length)
+        nx, nz = -tangent[1] * pitch_dir, tangent[0] * pitch_dir  # direction toward front edge
+        cx, cz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        # Continuous sloped top roof surface & dark recessed underside
+        p_back_a = (a[0] - nx * width / 2, a[1] - nz * width / 2)
+        p_back_b = (b[0] - nx * width / 2, b[1] - nz * width / 2)
+        p_front_a = (a[0] + nx * width / 2, a[1] + nz * width / 2)
+        p_front_b = (b[0] + nx * width / 2, b[1] + nz * width / 2)
+        thick = 0.28
+        mesh.face(m["panel"], [
+            (p_back_a[0], back_y, p_back_a[1]),
+            (p_front_a[0], front_y, p_front_a[1]),
+            (p_front_b[0], front_y, p_front_b[1]),
+            (p_back_b[0], back_y, p_back_b[1]),
+        ])
+        mesh.face(m["soffit"], [
+            (p_back_b[0], back_y - thick, p_back_b[1]),
+            (p_front_b[0], front_y - thick, p_front_b[1]),
+            (p_front_a[0], front_y - thick, p_front_a[1]),
+            (p_back_a[0], back_y - thick, p_back_a[1]),
+        ])
+        # Front & rear fascia edge trim
+        mesh.wall(m["trim"], p_front_a, p_front_b, front_y - thick, front_y - thick, front_y, front_y)
+        mesh.wall(m["trim"], p_back_b, p_back_a, back_y - thick, back_y - thick, back_y, back_y)
+        # Concrete passenger curb island beneath canopy
+        mesh.box(m["concrete"], cx + nx * (width * 0.14), cz + nz * (width * 0.14),
+                 length, width * 0.72, base - 0.35, 0.52, tangent)
+        # Rhythmic structural columns & transverse roof beams
+        for i, t in enumerate(np.linspace(0, 1, max(2, round(length / 8.5)))):
+            px, pz = a[0] + dx * t, a[1] + dz * t
+            mid_y = (front_y + back_y) * 0.5
+            mesh.box(m["trim"], px, pz, 0.22, width, mid_y - 0.32, 0.24, tangent)
+            if i % 2 == 0 or i == max(2, round(length / 8.5)) - 1:
+                col_x, col_z = px + nx * (width * 0.30), pz + nz * (width * 0.30)
+                col_h = front_y + (back_y - front_y) * 0.20 - base
+                mesh.box(m["post"], col_x, col_z, 0.44, 0.44, base, col_h, tangent)
+                mesh.box(m["concrete"], col_x, col_z, 0.72, 0.72, base - 0.20, 0.65, tangent)
+
+
+def skybridge(mesh, m, a, b, width, floor_y, height=4.1, base=0):
+    """Elevated enclosed glazed pedestrian walkway connecting monorail/station to 2F terminal."""
+    dx, dz = b[0] - a[0], b[1] - a[1]
+    length = hypot(dx, dz)
+    if length < 1.0:
+        return
+    tangent = (dx / length, dz / length)
+    nx, nz = -tangent[1], tangent[0]
+    cx, cz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    # Floor soffit box & overhanging white roof deck
+    mesh.box(m["panel"], cx, cz, length + 0.6, width + 0.2, floor_y - 0.75, 0.78, tangent)
+    mesh.box(m["soffit"], cx, cz, length + 0.4, width - 0.2, floor_y - 0.85, 0.14, tangent)
+    mesh.box(m["panel"], cx, cz, length + 0.8, width + 0.7, floor_y + height - 0.45, 0.55, tangent)
+    mesh.box(m["roof"], cx, cz, length + 0.8, width + 0.7, floor_y + height + 0.08, 0.12, tangent)
+    # Recessed glazed side walls + rhythmic vertical structural mullions
+    for side in (-1, 1):
+        sx, sz = cx + nx * side * (width / 2 - 0.16), cz + nz * side * (width / 2 - 0.16)
+        mesh.box(m["glass_clear"], sx, sz, length, 0.14, floor_y + 0.55, height - 1.15, tangent)
+        mesh.box(m["panel"], sx, sz, length, 0.24, floor_y, 0.62, tangent)
+    for t in np.linspace(0.06, 0.94, max(4, round(length / 3.8))):
+        px, pz = a[0] + dx * t, a[1] + dz * t
+        for side in (-1, 1):
+            mesh.box(m["pergola"], px + nx * side * (width / 2 - 0.08), pz + nz * side * (width / 2 - 0.08),
+                     0.18, 0.26, floor_y, height - 0.42, tangent)
+    # Grounded concrete support piers at 1/3 and 2/3 span
+    for frac in (0.30, 0.70):
+        px, pz = a[0] + dx * frac, a[1] + dz * frac
+        for side in (-1, 1):
+            mesh.box(m["concrete"], px + nx * side * (width * 0.36), pz + nz * side * (width * 0.36),
+                     0.95, 0.95, base - 0.35, floor_y - 0.45 - base, tangent)
+        mesh.box(m["concrete"], px, pz, 1.05, width * 0.86, floor_y - 1.15, 0.55, tangent)
+
+
+def gate_vestibule(mesh, m, x, z, tangent, floor_y=4.15, width=4.6, depth=3.6):
+    """Architectural 2F boarding-bridge attachment vestibule & rotunda support at pier/hall wall."""
+    tx, tz = tangent
+    mesh.box(m["concrete"], x, z, 1.45, 1.45, -0.25, floor_y - 0.05, tangent)
+    mesh.box(m["panel"], x, z, depth, width, floor_y - 0.38, 0.44, tangent)
+    mesh.box(m["glass_clear"], x, z, depth - 0.3, width - 0.3, floor_y + 0.06, 2.55, tangent)
+    mesh.box(m["panel"], x, z, depth + 0.25, width + 0.3, floor_y + 2.60, 0.46, tangent)
+    for sy in (-width / 2 + 0.14, width / 2 - 0.14):
+        mesh.box(m["pergola"], x - tz * sy, z + tx * sy, 0.20, 0.20, floor_y, 2.65, tangent)
