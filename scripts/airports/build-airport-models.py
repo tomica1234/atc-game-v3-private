@@ -467,42 +467,100 @@ def kansai(scene, m):
 def fukuoka(scene, m):
     plan = airport_plan("fuk")
     international, extension, domestic, cargo = map(lambda p: make_valid(Polygon(p)), plan["terminal"])
+    surveyed_gates = json.loads((ROOT / "src" / "content" / "airports" / "rjff-gates.json").read_text())
 
-    def domestic_roof(x, z):
-        hall = 10.2 * bump(x, 2715, 245) * dome(z, 614, 88)
-        curved_deck = 4.7 * bump(x, 2822, 170) * dome(z, 652, 52)
-        return 12 + hall + curved_deck
+    # P1 Fukuoka Domestic Terminal: crisp stepped modern 2020 terminal with soaring curved central
+    # hall (set back behind the 4F airside wooden observation deck), skylights, and flush gate vestibules.
+    dom_base_style = Facade(
+        bay=4.4, floor=4.3, glass=0.78, base=0.75, fin=0.30, fascia=1.15, overhang=1.45,
+        uniform_glass=True, louver_band=False, glass_mat="glass_clear", fascia_mat="panel",
+    )
+    dom_upper_style = Facade(
+        bay=4.4, floor=4.4, glass=0.80, base=0.35, fin=0.28, fascia=1.25, overhang=1.85,
+        uniform_glass=True, louver_band=False, glass_mat="glass_clear", fascia_mat="panel",
+    )
+    dom_mesh = Mesh()
+    # Continuous 1F-3F concourse base (y=13.2m) across full Domestic Terminal footprint
+    envelope(dom_mesh, m, domestic, flat(13.2), dom_base_style)
+    # Rising central departure atrium set back cleanly behind airside observation deck (z>=628)
+    dom_hall = domestic.intersection(box(2620, 628, 2935, 682))
+    dom_hall_roof = lambda x, z: 18.6 + 5.8 * bump(x, 2778, 165) * dome(z, 654, 28)
+    dom_skylights = [rectangle(x, 654, 5.8, 36) for x in range(2690, 2875, 24)]
+    envelope(dom_mesh, m, dom_hall, dom_hall_roof, dom_upper_style, ground=13.2, skyline=dom_skylights)
+    # Compact screened equipment penthouses on lower North/South concourse roofs
+    screened_penthouse(dom_mesh, m, 2490, 622, 26, 9, 13.2, 1.7)
+    screened_penthouse(dom_mesh, m, 3045, 606, 26, 9, 13.2, 1.7)
+    # Flush 2F boarding-bridge vestibules for surveyed Domestic gates (2..12)
+    dom_gates = []
+    for gid, (gx, gz) in surveyed_gates.items():
+        num = int(gid)
+        if num <= 12:
+            dom_gates.append(((gx, gz), (0, -1)))
+            anchor = nearest_points(domestic.boundary, Point(gx, gz))[0]
+            if Point(gx, gz).distance(anchor) < 42:
+                gate_vestibule(dom_mesh, m, anchor.x, anchor.y - 0.8, (0, -1), floor_y=4.2)
+    rooftop_truss_sign(scene, dom_mesh, 2795, 627.0, 18.9, "FUKUOKA AIRPORT", 34, 3.0)
+    scene.object("Fukuoka_Domestic_Terminal", dom_mesh)
 
-    skylights = [rectangle(x, 640, 6, 57) for x in range(2720, 2900, 23)]
-    building(scene, m, "Fukuoka_Domestic_Terminal", domestic, domestic_roof, skyline=skylights,
-             style=Facade(bay=4.1, glass=0.81, overhang=1.18),
-             plaque=((2782, 607), "FUKUOKA AIRPORT", 29))
-
+    # P1 Fukuoka International Terminal (existing main hall with curved central nose & skylight spine)
+    intl_style = Facade(
+        bay=4.6, floor=4.4, glass=0.78, base=0.75, fin=0.30, fascia=1.15, overhang=1.25,
+        uniform_glass=True, louver_band=False, glass_mat="glass_clear", fascia_mat="panel",
+    )
     def intl_roof(x, z):
-        return 13.6 + 11.9 * dome(x, 1576, 130) * dome(z, -372, 88) + 3.6 * dome(z, -313, 35)
+        return 13.4 + 10.6 * dome(x, 1576, 128) * dome(z, -372, 86) + 2.8 * dome(z, -310, 34)
 
-    spine = rectangle(1575, -354, 15, 135)
-    building(scene, m, "Fukuoka_International_Terminal", international, intl_roof, skyline=(spine,),
-             style=Facade(bay=4.6, glass=0.76, overhang=0.85),
-             plaque=((1580, -270), "INTERNATIONAL", 18))
-    building(scene, m, "International north concourse", extension,
-             lambda x, z: 12.1 + 3.4 * dome(z, -313, 42) + 1.8 * bump(x, 1834, 175),
-             style=Facade(bay=4.3, glass=0.74, overhang=1.15), hvac=False)
-    landside = Polygon([(1669, -428), (1758, -431), (1769, -402), (1764, -327), (1669, -326)])
-    building(scene, m, "International stainless wing", landside,
-             lambda x, z: 15 + 8.1 * sin(pi * min(1, max(0, (x - 1640) / 178))) * dome(z, -384, 65),
-             style=Facade(bay=4.2, glass=0.43, fascia=3.9, overhang=1.65), hvac=False)
-    building(scene, m, "International cargo building", cargo, flat(11.1), style=Facade(glass=0.14))
+    spine = rectangle(1575, -354, 15, 132)
+    intl_mesh = Mesh()
+    envelope(intl_mesh, m, international, intl_roof, intl_style, skyline=(spine,))
+    rooftop_truss_sign(scene, intl_mesh, 1575, -281.5, 16.5, "INTERNATIONAL", 24, 2.5, tangent=(-1, 0))
+    intl_gates = []
+    for gid, (gx, gz) in surveyed_gates.items():
+        if int(gid) >= 50:
+            intl_gates.append(((gx, gz), (0, 1)))
+            if gx <= 1768:
+                anchor = nearest_points(international.boundary, Point(gx, gz))[0]
+                gate_vestibule(intl_mesh, m, anchor.x, anchor.y + 0.8, (0, 1), floor_y=4.2)
+    scene.object("Fukuoka_International_Terminal", intl_mesh)
+
+    # International North Concourse (sleek glazed wing joined smoothly at x=1767)
+    ext_mesh = Mesh()
+    ext_roof = lambda x, z: 13.4 + 2.6 * dome(z, -304, 34) + 1.4 * bump(x, 1875, 135)
+    envelope(ext_mesh, m, extension, ext_roof, intl_style, skyline=(rectangle(1885, -302, 165, 6.5),))
+    for gid, (gx, gz) in surveyed_gates.items():
+        if int(gid) >= 50 and gx > 1768:
+            anchor = nearest_points(extension.boundary, Point(gx, gz))[0]
+            gate_vestibule(ext_mesh, m, anchor.x, anchor.y + 0.8, (0, 1), floor_y=4.2)
+    scene.object("International north concourse", ext_mesh)
+
+    # 2025 International Stainless-Steel Expansion Wing (ref: sankometal.co.jp curved roof & deep eaves)
+    landside = Polygon([(1669, -428), (1760, -430), (1768, -402), (1766, -326.2), (1669, -326.2)])
+    wing_roof = lambda x, z: 14.8 + 8.4 * sin(pi * min(1, max(0, (x - 1665) / 112))) * dome(z, -382, 56)
+    building(
+        scene, m, "International stainless wing", landside, wing_roof,
+        style=Facade(bay=4.4, floor=4.4, glass=0.62, fascia=2.8, overhang=1.85,
+                     uniform_glass=True, glass_mat="glass_clear", fascia_mat="panel"),
+        hvac=False,
+    )
+    building(
+        scene, m, "International cargo building", cargo, flat(11.1),
+        style=Facade(bay=7.2, glass=0.18, uniform_glass=True, fascia_mat="panel"),
+    )
     airport_support(scene, m, "Domestic forecourt buildings", plan["buildings"], (2228, 529, 3162, 788), domestic.buffer(0.8))
     tower(scene, m, "Fukuoka_Control_Tower", 2187.4, 582.7, 53.8, 7.8, 9.5)
+
+    # Canopies & 4F Fukuoka Domestic Wooden Observation Deck (unobstructed airside view over RWY 34R)
     entrance = Mesh()
-    canopy(entrance, m, [(1469, -432), (1528, -433), (1654, -433), (1764, -432)], 7.8, 6.8)
-    canopy(entrance, m, [(2573, 688), (2725, 690), (2901, 688)], 8.8, 6.5)
-    terrace(entrance, m, 2739, 671, 112, 8, 20.25)
+    pitched_canopy(entrance, m, [(1472, -434), (1565, -435), (1665, -435), (1758, -434)], 9.6, 5.2, 6.8, pitch_dir=-1)
+    pitched_canopy(entrance, m, [(2655, 684), (2780, 685), (2918, 684)], 10.6, 5.2, 6.8, pitch_dir=1)
+    pitched_canopy(entrance, m, [(2680, 712), (2885, 711)], 5.2, 3.6, 4.4, pitch_dir=-1)
+    observation_deck(
+        entrance, m, 2810, 619.5, 134, 15.0, 13.25,
+        pergolas=((2772, 14), (2848, 14)),
+    )
     scene.object("Fukuoka canopies and observation deck", entrance)
-    gates = [((x, 588), (0, -1)) for x in range(2335, 3135, 44)]
-    gates.extend(((x, -277), (0, 1)) for x in range(1360, 2005, 46))
-    bridges(scene, m, gate_rows(union_all((domestic, international, extension)), gates))
+
+    bridges(scene, m, gate_rows(union_all((domestic, international, extension)), dom_gates + intl_gates))
     forecourt(scene, m, [box(2265, 633, 3101, 752), box(1445, -466, 1793, -374)], [
         (14, [(2270, 729), (2494, 728), (2740, 719), (2974, 715), (3094, 707)]),
         (12, [(1448, -450), (1585, -446), (1696, -444), (1810, -453)]),
