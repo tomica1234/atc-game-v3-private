@@ -16,4 +16,6 @@
 
 福岡の国際線増築部の外装資料は、[三晃金属工業の施工事例](https://www.sankometal.co.jp/magazine/338/series/index.html)です。
 
+伊丹の 4F 展望デッキ「ラ・ソーラ」、中央棟段状立面、車寄せ・モノレール連絡通路の形状確認には Wikimedia Commons の現地写真（`Osaka Itami Airport south observation deck.jpg`・`Osaka Itami Airport north observation deck.jpg`・`大阪国際空港展望デッキ ラ・ソーラ Observation deck -La Sora - panoramio.jpg`・`Itami Airport terminal.jpg`）を参照しました。配布 GLB 内のテクスチャ（屋根の立平葺き・木目デッキ・看板文字等）はすべて `scripts/airports/` で手続き生成した独自素材です。
+
 リポジトリからGLBを再生成するには、NumPy、Pillow 10.1以降、Shapely 2.1以降を入れた環境で `python scripts/airports/build-airport-models.py` を実行します。ICAOコードを渡すと対象空港を指定でき、`--output` で出力先を選べます。
