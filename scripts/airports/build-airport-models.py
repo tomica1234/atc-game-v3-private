@@ -162,10 +162,13 @@ def airport_support(scene, m, name, entries, bounds, exclude):
         if not area.covers(footprint) or footprint.area < 150 or exclude.intersects(footprint):
             continue
         elevation = float(np.clip(height, 4.5, 33))
-        style = Facade(bay=6.4, glass=0.22 if elevation < 12 else 0.55, overhang=0.55)
+        style = Facade(
+            bay=6.8, floor=4.4, glass=0.26 if elevation < 12 else 0.58, overhang=0.60,
+            uniform_glass=True, louver_band=False, parapet=0.0, fascia_mat="panel",
+        )
         envelope(mesh, m, footprint, flat(elevation), style)
         if footprint.area > 950:
-            plant(mesh, m, footprint, flat(elevation), stride=30)
+            plant(mesh, m, footprint, flat(elevation), stride=36)
     if mesh.triangles:
         scene.object(name, mesh)
 
@@ -351,44 +354,109 @@ def itami(scene, m):
 def kansai(scene, m):
     plan = airport_plan("kix")
     terminal, station, west, east = map(lambda p: make_valid(Polygon(p)), plan["terminal"])
+    surveyed_gates = json.loads((ROOT / "src" / "content" / "airports" / "rjbb-gates.json").read_text())
 
+    # P1 Kansai Terminal 1: Renzo Piano aerodynamic stainless-steel airfoil vault (spotless roof,
+    # distinct Central Hall arch + sweeping North/South Wings + Wing Shuttle station nodes + skybridge).
     def wing(x, z):
-        body = bump(x, 3190, 265)
-        crest = (1748 - body * 75)
-        return 13.6 + (5.8 + body * 12.6) * dome(z, crest, 38 + 64 * body) + 4 * body
+        body = bump(x, 3190, 275)
+        taper = 1.0 - 0.14 * min(1.0, abs(x - 3190) / 860.0)
+        crest = 1744 - body * 74
+        return 13.4 * taper + (5.8 + body * 14.2) * dome(z, crest, 36 + 66 * body) + 4.4 * body
 
-    skylights = [rectangle(x, 1749, 66, 3.7) for x in range(2365, 4025, 105) if abs(x - 3190) > 242]
-    skylights.extend(rectangle(x, 1669, 5.1, 128) for x in range(3075, 3320, 28))
-    building(scene, m, "Kansai Terminal 1", terminal, wing, skyline=skylights,
-             style=Facade(bay=6.4, glass=0.82, fin=0.42, overhang=1.85),
-             plaque=((3190, 1777), "KANSAI INTERNATIONAL AIRPORT", 43))
-    building(scene, m, "Kansai Airport station", station, lambda x, _: 21.5 + 7 * dome(x, 3205, 111),
-             style=Facade(bay=5.2, glass=0.78, overhang=1.25))
-    for name, shape, h in (("Terminal 2 international hall", west, 11.2), ("Terminal 2 domestic hall", east, 12.3)):
+    t1_style = Facade(
+        bay=6.4, floor=4.6, glass=0.82, base=0.8, fin=0.38, fascia=1.15, overhang=2.15,
+        uniform_glass=True, ground_service=False, louver_band=False,
+        glass_mat="glass_clear", fascia_mat="panel",
+    )
+    skylights = [rectangle(x, 1749, 68, 4.0) for x in range(2375, 4015, 108) if abs(x - 3190) > 250]
+    skylights.extend(rectangle(x, 1669, 5.2, 132) for x in range(3050, 3340, 28))
+    t1_mesh = Mesh()
+    envelope(t1_mesh, m, terminal, wing, t1_style, skyline=skylights)
+    # Wing Shuttle intermediate glazed clerestory station nodes marking North/South structural divisions
+    for wx in (2645, 3735):
+        wy = wing(wx, 1748)
+        t1_mesh.box(m["panel"], wx, 1748, 34, 18, wy - 0.4, 2.2)
+        t1_mesh.box(m["glass_clear"], wx, 1748, 31, 18.2, wy + 0.1, 1.35)
+        t1_mesh.box(m["roof"], wx, 1748, 35.5, 19.2, wy + 1.75, 0.28)
+    # 2F boarding-bridge attachment vestibules anchored flush to T1's exact airside wall/pier teeth
+    for gx, gz in surveyed_gates.values():
+        anchor = nearest_points(terminal.boundary, Point(gx, gz))[0]
+        gate_vestibule(t1_mesh, m, anchor.x, anchor.y + 0.7, (0, 1), floor_y=4.3)
+    # Raised airside 'KANSAI INTERNATIONAL AIRPORT' fascia sign & 4F landside departure canopy
+    rooftop_truss_sign(scene, t1_mesh, 3190, 1793.5, 19.2, "KANSAI INTERNATIONAL AIRPORT", 52, 3.4, tangent=(-1, 0))
+    pitched_canopy(t1_mesh, m, [(2950, 1597), (3190, 1595), (3430, 1597)], 14.5, 6.2, 8.2, pitch_dir=-1)
+    # Wide glazed pedestrian concourse deck linking Kansai Airport Station directly into T1 2F
+    skybridge(t1_mesh, m, (3195, 1442), (3195, 1603), 26.0, 6.2, 5.2)
+    scene.object("Kansai Terminal 1", t1_mesh)
+
+    # Kansai Airport Station (JR/Nankai) with vaulted skylight & twin rail viaduct approaches
+    st_mesh = Mesh()
+    st_height = lambda x, _: 20.5 + 7.2 * dome(x, 3205, 110)
+    envelope(
+        st_mesh, m, station, st_height,
+        Facade(bay=5.4, floor=4.6, glass=0.78, overhang=1.35, uniform_glass=True,
+               louver_band=False, glass_mat="glass_clear", fascia_mat="panel"),
+        skyline=(rectangle(3200, 1409, 130, 12),),
+    )
+    for vx in (3042, 3358):
+        for dz in (-7.5, 7.5):
+            st_mesh.box(m["concrete"], vx, 1409 + dz, 124, 5.4, 5.6, 1.8)
+        for px in np.linspace(vx - 48, vx + 48, 4):
+            st_mesh.box(m["concrete"], px, 1409, 2.2, 22.0, 4.8, 1.2)
+            for dz in (-7.0, 7.0):
+                st_mesh.box(m["concrete"], px, 1409 + dz, 2.0, 2.0, -0.35, 5.4)
+    scene.object("Kansai Airport station", st_mesh)
+
+    # Terminal 2 (LCC International & Domestic): crisp low-slung modern halls, banded solar roof
+    # with maintenance aisles, covered outdoor boarding walkways, and central bus/shuttle canopy plaza
+    t2_style = Facade(
+        bay=5.4, floor=4.4, glass=0.58, base=0.85, fin=0.28, fascia=1.05, overhang=1.25,
+        uniform_glass=True, ground_service=False, louver_band=False,
+        glass_mat="glass_clear", fascia_mat="panel",
+    )
+    for name, shape, h in (("Terminal 2 international hall", west, 10.6), ("Terminal 2 domestic hall", east, 11.4)):
         x0, z0, x1, z1 = shape.bounds
         center = (z0 + z1) / 2
-        height = lambda _x, z: h + 2.4 * dome(z, center, max(15, (z1 - z0) / 2))
+        height = lambda _x, z, base_h=h, ctr=center, half=max(15, (z1 - z0) / 2): base_h + 2.2 * dome(z, ctr, half)
         mesh = Mesh()
-        envelope(mesh, m, shape, height, Facade(bay=5.4, glass=0.48, base=1.7))
-        # Rows of raised modules follow the domestic hall's photovoltaic roof.
-        if name.endswith("domestic hall"):
-            inside = shape.buffer(-5)
-            for i, x in enumerate(np.arange(x0 + 8, x1 - 6, 8.0)):
-                for j, z in enumerate(np.arange(z0 + 9, z1 - 6, 6.3)):
-                    module = rectangle(x, z, 6.8, 4.8)
-                    if (i + 2 * j) % 7 < 5 and inside.covers(module):
-                        mesh.box(m["post"], x, z, 6.9, 4.9, height(x, z) + 0.25, 0.24)
-                        mesh.box(m["solar"], x, z, 6.68, 4.68, height(x, z) + 0.47, 0.05)
-                        for k in (-1.7, 0, 1.7):
-                            mesh.box(m["trim"], x + k, z, 0.045, 4.69, height(x, z) + 0.518, 0.02)
-            for x in (2445, 2500, 2560, 2618):
-                canopy(mesh, m, [(x, 591), (x, 570), (x + 7.2, 550)], 5.3, 5.8)
-            wall_sign(scene, mesh, shape, height, (2593, 577), "TERMINAL 2", 21)
+        envelope(mesh, m, shape, height, t2_style)
+        if name.endswith("international hall"):
+            # Covered LCC outdoor apron boarding walkways along west/south airside apron
+            for z_walk in (635, 695, 755):
+                pitched_canopy(mesh, m, [(2313, z_walk), (2282, z_walk)], 4.8, 3.8, 4.6, pitch_dir=1)
+            # Landside bus/taxi entrance canopy along east courtyard face
+            pitched_canopy(mesh, m, [(2431, 752), (2431, 816)], 8.6, 4.4, 5.6, pitch_dir=-1)
+            screened_penthouse(mesh, m, 2370, 710, 18, 36, height(2370, 710), 1.8)
+        else:
+            # Clean banded photovoltaic arrays with realistic maintenance aisles
+            inside = shape.buffer(-6.5)
+            for i, x in enumerate(np.arange(x0 + 10, x1 - 8, 9.2)):
+                if i % 6 == 5:
+                    continue  # transverse maintenance walkway aisle
+                for j, z in enumerate(np.arange(z0 + 10, z1 - 8, 6.8)):
+                    if j % 5 == 4:
+                        continue  # longitudinal maintenance aisle
+                    module = rectangle(x, z, 7.6, 5.2)
+                    if inside.covers(module):
+                        hy = height(x, z)
+                        mesh.box(m["post"], x, z, 7.7, 5.3, hy + 0.22, 0.24)
+                        mesh.box(m["solar"], x, z, 7.46, 5.06, hy + 0.44, 0.06)
+                        for k in (-1.9, 0, 1.9):
+                            mesh.box(m["trim"], x + k, z, 0.05, 5.08, hy + 0.49, 0.025)
+            # Covered LCC outdoor boarding walkways extending toward north apron stands
+            for x in (2450, 2505, 2565, 2625):
+                pitched_canopy(mesh, m, [(x, 580), (x, 548)], 5.2, 3.8, 4.6, pitch_dir=1)
+            # Landside shuttle-bus & entrance plaza canopies hugging T2 domestic wing & courtyard bus island
+            pitched_canopy(mesh, m, [(2602, 747), (2706, 747)], 10.8, 4.5, 5.9, pitch_dir=1)
+            pitched_canopy(mesh, m, [(2445, 792), (2645, 792)], 6.0, 3.6, 4.4, pitch_dir=-1)
+            rooftop_truss_sign(scene, mesh, 2655, 741.8, 11.7, "TERMINAL 2", 26, 2.5, tangent=(-1, 0))
         scene.object(name, mesh)
+
     tower(scene, m, "Kansai control tower", 2850, 1440, 82, 9.2, 13.3, 12, view_side=1)
     airport_support(scene, m, "Kansai cargo buildings", plan["buildings"], (617, 1334, 1832, 1837), terminal)
     airport_support(scene, m, "Terminal 1 forecourt buildings", plan["buildings"], (2306, 1331, 4044, 1798), union_all((terminal, station)).buffer(1))
-    gates = [((x, 1779), (0, 1)) for x in range(2350, 4040, 47)]
+    gates = [((gx, gz), (0, 1)) for gx, gz in surveyed_gates.values()]
     bridges(scene, m, gate_rows(terminal, gates))
     forecourt(scene, m, [box(2758, 1393, 3552, 1710), box(2240, 545, 2725, 837)], [
         (17, [(2685, 1544), (2920, 1561), (3200, 1561), (3470, 1561), (3643, 1573)]),

@@ -232,11 +232,11 @@ async function main(): Promise<void> {
   scene.add(model, sun, sun.target, new T.HemisphereLight('#e3f3ff', '#888076', 1.62));
   const coastal = code !== 'rjoo' && code !== 'rjff';
   const floor = new T.Mesh(
-    new T.PlaneGeometry(120000, 120000),
+    new T.PlaneGeometry(120000, 120000, 64, 64),
     new T.MeshStandardMaterial({ color: coastal ? '#476d83' : '#607056', roughness: 0.92 }),
   );
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = coastal ? -12 : -0.8;
+  floor.position.y = coastal ? -12 : -1.2;
   floor.receiveShadow = !coastal;
   scene.add(floor);
   pavement(scene, layout);

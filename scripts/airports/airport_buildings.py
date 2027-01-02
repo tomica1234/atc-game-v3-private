@@ -594,18 +594,23 @@ def pitched_canopy(mesh, m, spine, width, front_y, back_y, base=0, pitch_dir=1):
         p_front_a = (a[0] + nx * width / 2, a[1] + nz * width / 2)
         p_front_b = (b[0] + nx * width / 2, b[1] + nz * width / 2)
         thick = 0.28
-        mesh.face(m["panel"], [
+        top_quad = [
             (p_back_a[0], back_y, p_back_a[1]),
             (p_front_a[0], front_y, p_front_a[1]),
             (p_front_b[0], front_y, p_front_b[1]),
             (p_back_b[0], back_y, p_back_b[1]),
-        ])
-        mesh.face(m["soffit"], [
+        ]
+        bot_quad = [
             (p_back_b[0], back_y - thick, p_back_b[1]),
             (p_front_b[0], front_y - thick, p_front_b[1]),
             (p_front_a[0], front_y - thick, p_front_a[1]),
             (p_back_a[0], back_y - thick, p_back_a[1]),
-        ])
+        ]
+        if pitch_dir < 0:
+            top_quad.reverse()
+            bot_quad.reverse()
+        mesh.face(m["panel"], top_quad)
+        mesh.face(m["soffit"], bot_quad)
         # Front & rear fascia edge trim
         mesh.wall(m["trim"], p_front_a, p_front_b, front_y - thick, front_y - thick, front_y, front_y)
         mesh.wall(m["trim"], p_back_b, p_back_a, back_y - thick, back_y - thick, back_y, back_y)
